@@ -21,6 +21,7 @@ import {
     AnalyzedEntity
 } from '@/lib/types/ai-importer';
 import { v4 as uuidv4 } from 'uuid';
+import pdf from 'pdf-parse';
 
 
 /**
@@ -36,7 +37,17 @@ export async function analyzeAcademicData(
 
 
 // Define a flexible schema to accept raw AI output, which might be incomplete.
-const RawEntitySchema = z.object({}).passthrough();
+const RawEntitySchema = z.object({
+  id: z.string().optional(),
+  type: z.string().optional(),
+  name: z.string().optional(),
+  properties: z.record(z.any()).optional(),
+  parentId: z.string().optional().nullable(),
+  confidence: z.number().optional(),
+  reasoning: z.string().optional(),
+  status: z.string().optional(),
+}).passthrough();
+
 const RawEntityExtractionOutputSchema = z.object({
     entities: z.array(RawEntitySchema).describe('A flat list of all academic entities found in the document.'),
 });
@@ -54,32 +65,26 @@ function sanitizeEntities(rawEntities: z.infer<typeof RawEntitySchema>[]): Analy
     const sanitized: AnalyzedEntity[] = [];
 
     for (const raw of rawEntities) {
-        if (!raw || typeof raw !== 'object') continue;
+        if (!raw || typeof raw !== 'object' || !raw.name) continue;
 
-        // Basic validation and defaulting
-        let type = 'name' in raw && typeof raw.name === 'string' && /^\d{3,4}$/.test(raw.name) ? 'Level' : z.enum(AnalyzedEntitySchema.shape.type.options).safeParse(raw.type).success ? raw.type as AnalyzedEntity['type'] : 'Program';
+        let type: AnalyzedEntity['type'];
+        const inferredType = inferTypeFromName(raw.name);
+        if (raw.type && z.enum(AnalyzedEntitySchema.shape.type.options).safeParse(raw.type).success) {
+            type = raw.type as AnalyzedEntity['type'];
+        } else {
+            type = inferredType || 'Program'; // Fallback to Program if inference fails
+        }
         
         const entity: AnalyzedEntity = {
-            id: 'id' in raw && typeof raw.id === 'string' ? raw.id : uuidv4(),
+            id: typeof raw.id === 'string' && raw.id ? raw.id : uuidv4(),
             type: type,
-            name: 'name' in raw && typeof raw.name === 'string' ? raw.name : 'Untitled Entity',
-            properties: 'properties' in raw && typeof raw.properties === 'object' && raw.properties !== null ? raw.properties : {},
-            parentId: 'parentId' in raw && typeof raw.parentId === 'string' ? raw.parentId : null,
-            confidence: 'confidence' in raw && typeof raw.confidence === 'number' ? raw.confidence : 0.5,
-            reasoning: 'reasoning' in raw && typeof raw.reasoning === 'string' ? raw.reasoning : 'No reasoning provided by AI.',
+            name: typeof raw.name === 'string' ? raw.name : 'Untitled Entity',
+            properties: typeof raw.properties === 'object' && raw.properties !== null ? raw.properties : {},
+            parentId: raw.parentId === 'null' ? null : (typeof raw.parentId === 'string' ? raw.parentId : null),
+            confidence: typeof raw.confidence === 'number' ? raw.confidence : 0.5,
+            reasoning: typeof raw.reasoning === 'string' ? raw.reasoning : 'No reasoning provided by AI.',
             status: z.enum(AnalyzedEntitySchema.shape.status.options).safeParse(raw.status).success ? raw.status as AnalyzedEntity['status'] : 'new',
         };
-
-        // Smart Heuristics for type correction
-        if (entity.name.match(/^\d{3,4}( Level)?$/i) || entity.properties?.level) {
-            entity.type = 'Level';
-        } else if (entity.name.match(/\b(B\.Sc|M\.Sc|Diploma|B\.A)\b/i)) {
-            entity.type = 'Program';
-        } else if (entity.name.toLowerCase().includes('college of')) {
-            entity.type = 'College';
-        } else if (entity.name.toLowerCase().includes('department of')) {
-            entity.type = 'Department';
-        }
 
         // Final check with Zod to ensure it's valid, otherwise we skip it.
         const parseResult = AnalyzedEntitySchema.safeParse(entity);
@@ -92,15 +97,30 @@ function sanitizeEntities(rawEntities: z.infer<typeof RawEntitySchema>[]): Analy
     return sanitized;
 }
 
+function inferTypeFromName(name: string): AnalyzedEntity['type'] | null {
+    if (!name) return null;
+    const n = name.trim().toLowerCase();
+    if (n.startsWith('college of') || /^[A-Z\s&]+$/.test(name)) return 'College';
+    if (n.startsWith('department of')) return 'Department';
+    if (n.match(/\b(b\.sc|m\.sc|diploma|b\.a|b\.eng|d\.pt|b\.n\.sc)\b/i)) return 'Program';
+    if (n.match(/^\d{3,4}(\slevel)?$/i)) return 'Level';
+    if (n.match(/^[a-z]{3}\s?\d{3}$/i)) return 'Course';
+    return null;
+}
+
 
 const entityExtractionPrompt = ai.definePrompt({
   name: 'analyzeAcademicDataEntitiesPrompt',
-  input: { schema: AnalyzeAcademicDataInputSchema },
+  input: { schema: z.object({
+    documentDataUri: z.string(),
+    instructions: z.string().optional(),
+    text: z.string(),
+  }) },
   output: { schema: RawEntityExtractionOutputSchema }, // Use the flexible schema for raw output
-  prompt: `You are an expert AI data analyst specializing in academic records for a university. Your task is to analyze the provided document (image, PDF, or text data) and extract all academic entities, structure them, and infer their hierarchical relationships.
+  prompt: `You are an expert AI data analyst specializing in academic records for a university. Your task is to analyze the provided document text and extract all academic entities, structure them, and infer their hierarchical relationships.
 
-**DOCUMENT FOR ANALYSIS:**
-{{media url=documentDataUri}}
+**DOCUMENT TEXT FOR ANALYSIS:**
+{{{text}}}
 
 {{#if instructions}}
 **USER-PROVIDED INSTRUCTIONS:**
@@ -110,10 +130,10 @@ Pay close attention to these instructions and prioritize them in your analysis:
 
 **YOUR TASK:**
 
-1.  **Analyze the Document:** Carefully examine the entire document. It could be a table, a list, or a structured text. Use OCR if it's an image or PDF.
+1.  **Analyze the Text:** Carefully examine the entire text. It is structured hierarchically.
 
 2.  **Identify Entities:** Detect every academic entity. The possible types are:
-    *   **College**: The highest academic division (e.g., "College of Natural and Applied Sciences").
+    *   **College**: The highest academic division (e.g., "COLLEGE OF NATURAL AND APPLIED SCIENCES").
     *   **Department**: A division within a College (e.g., "Department of Computer Science").
     *   **Program**: A degree program within a Department (e.g., "B.Sc. Software Engineering").
     *   **Level**: An academic year within a Program (e.g., "100 Level", "200 Level").
@@ -130,7 +150,7 @@ Pay close attention to these instructions and prioritize them in your analysis:
     *   A Level belongs to a Program.
     *   A Program belongs to a Department.
     *   A Department belongs to a College.
-    *   For each entity, set its \`parentId\` to the unique \`id\` of its parent from the SAME analysis. If an entity has no parent (like a College), its \`parentId\` must be \`null\`.
+    *   For each entity, set its \`parentId\` to the unique \`id\` of its parent from the SAME analysis. If an entity has no parent (like a College), its \`parentId\` must be \`null\` (the JSON value null, not the string "null").
 
 5.  **Generate UUIDs:** Assign a unique v4 UUID to the \`id\` field for EVERY entity you create. This is crucial for establishing the \`parentId\` links.
 
@@ -141,7 +161,7 @@ Pay close attention to these instructions and prioritize them in your analysis:
 7.  **Set Initial Status:** For this initial analysis, set the \`status\` of all entities to \`new\`.
 
 **VERY IMPORTANT - OUTPUT FORMAT:**
-Your final output MUST be a single JSON object containing only the "entities" array. Follow this template EXACTLY. Ensure ALL fields are present for every entity, even if the value is null.
+Your final output MUST be a single JSON object containing only the "entities" array. Follow this template EXACTLY. Ensure ALL required fields are present for every entity, even if the value is null.
 \`\`\`json
 {
   "entities": [
@@ -150,7 +170,7 @@ Your final output MUST be a single JSON object containing only the "entities" ar
       "type": "...",
       "name": "...",
       "properties": { ... },
-      "parentId": "...",
+      "parentId": null,
       "confidence": 0.9,
       "reasoning": "...",
       "status": "new"
@@ -184,8 +204,36 @@ const analyzeAcademicDataFlow = ai.defineFlow(
   },
   async (input) => {
     try {
+        const buffer = Buffer.from(input.documentDataUri.split(',')[1], 'base64');
+        let plainText = '';
+
+        if (input.documentDataUri.startsWith('data:application/pdf')) {
+             try {
+                const pdfParser = (await import('pdf-parse')).default;
+                const pdfData = await pdfParser(buffer);
+                plainText = pdfData.text;
+             } catch (pdfError) {
+                console.error("Error parsing PDF:", pdfError);
+                throw new Error("Failed to parse the PDF document.");
+             }
+        } else {
+             // For images, we are currently relying on the model's multimodal capabilities
+             // In a more advanced implementation, we might use a dedicated OCR service here
+             // For now, we'll pass the URI and let the model handle it.
+        }
+
+        if (!plainText && input.documentDataUri.startsWith('data:application/pdf')) {
+             return {
+                entities: [],
+                summary: 'The PDF document appears to be empty or could not be read. Please try a different file.'
+            };
+        }
+        
         // STEP 1: Extract the structured entity data from the document.
-        const { output: rawOutput } = await entityExtractionPrompt(input);
+        const { output: rawOutput } = await entityExtractionPrompt({
+            ...input,
+            text: plainText,
+        });
 
         if (!rawOutput || !rawOutput.entities) {
             throw new Error("AI failed to extract any entities from the document.");

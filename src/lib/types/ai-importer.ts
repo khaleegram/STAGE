@@ -31,7 +31,7 @@ export const AnalyzedEntitySchema = z.object({
       students_count: z.number().optional().describe('The number of students in a level.'),
       max_level: z.number().optional().describe('The maximum level for a program.'),
       exam_type: z.enum(['CBT', 'Written']).optional().describe('The type of exam for a course.'),
-  }).describe('A flexible object to hold other detected properties.'),
+  }).passthrough().describe('A flexible object to hold other detected properties.'),
   
   // Hierarchy and Relationships
   parentId: z.string().nullable().describe('The UUID of the parent entity in this same analysis request, if a relationship is inferred.'),
