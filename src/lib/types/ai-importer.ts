@@ -25,7 +25,7 @@ export const AnalyzedEntitySchema = z.object({
   // Detected Properties
   name: z.string().describe('The primary name of the entity (e.g., "College of Science", "B.Sc. Computer Science", "CSC 101").'),
   properties: z.object({
-      code: z.string().optional().describe('A short code for the entity, e.g., "NAS" for a college."),
+      code: z.string().optional().describe('A short code for the entity, e.g., "NAS" for a college.'),
       course_code: z.string().optional().describe('The course code, e.g., "CSC 101".'),
       credit_unit: z.number().optional().describe('The number of credit units for a course.'),
       students_count: z.number().optional().describe('The number of students in a level.'),
