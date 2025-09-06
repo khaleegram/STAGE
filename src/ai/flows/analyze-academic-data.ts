@@ -37,11 +37,21 @@ export async function analyzeAcademicData(
 
 
 // Define a flexible schema to accept raw AI output, which might be incomplete.
+const RawEntityPropertiesSchema = z.object({
+    code: z.string().optional(),
+    course_code: z.string().optional(),
+    credit_unit: z.number().optional(),
+    students_count: z.number().optional(),
+    max_level: z.number().optional(),
+    exam_type: z.enum(['CBT', 'Written']).optional(),
+}).passthrough();
+
+
 const RawEntitySchema = z.object({
   id: z.string().optional(),
   type: z.string().optional(),
   name: z.string().optional(),
-  properties: z.record(z.any()).optional(),
+  properties: RawEntityPropertiesSchema.optional(),
   parentId: z.string().optional().nullable(),
   confidence: z.number().optional(),
   reasoning: z.string().optional(),
@@ -209,8 +219,7 @@ const analyzeAcademicDataFlow = ai.defineFlow(
 
         if (input.documentDataUri.startsWith('data:application/pdf')) {
              try {
-                const pdfParser = (await import('pdf-parse')).default;
-                const pdfData = await pdfParser(buffer);
+                const pdfData = await pdf(buffer);
                 plainText = pdfData.text;
              } catch (pdfError) {
                 console.error("Error parsing PDF:", pdfError);

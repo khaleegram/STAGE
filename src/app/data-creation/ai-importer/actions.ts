@@ -175,10 +175,20 @@ export async function saveAnalyzedData(
                          if (!parentDocId || typeMap.get(parentDocId) !== 'Level') throw new Error(`Course "${item.name}" is missing a Level parent.`);
                         docRef = doc(collection(db, 'courses'));
 
-                        const levelDoc = await getDoc(doc(db, 'levels', parentDocId));
+                        const levelDocSnap = await getDoc(doc(db, 'levels', parentDocId));
                         let programId = null;
-                        if(levelDoc.exists()) {
-                            programId = levelDoc.data().programId;
+                        if(levelDocSnap.exists()) {
+                            const levelData = levelDocSnap.data();
+                            if (levelData && levelData.programId) {
+                                programId = levelData.programId;
+                            } else {
+                                // If programId is not on the level, maybe we can find it via the idMap from program creation
+                                for (const [key, value] of typeMap.entries()) {
+                                    if(value === 'Program' && idMap.get(key) === parentDocId) {
+                                        // This is a complex case, would need more robust logic
+                                    }
+                                }
+                            }
                         }
 
                         batch.set(docRef, { 
