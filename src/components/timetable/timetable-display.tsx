@@ -103,7 +103,11 @@ export function TimetableDisplay({ result, isLoading, error, onSave }: Timetable
                         <CardTitle>Scheduling Summary</CardTitle>
                     </CardHeader>
                     <CardContent>
-                        <pre className="whitespace-pre-wrap font-sans text-sm bg-muted p-4 rounded-md">{result.summary_report}</pre>
+                       {result.summary_report ? (
+                            <pre className="whitespace-pre-wrap font-sans text-sm bg-muted p-4 rounded-md">{result.summary_report}</pre>
+                        ) : (
+                             <p className="text-sm text-muted-foreground">No summary report was provided.</p>
+                        )}
                     </CardContent>
                 </Card>
                 <Card>
@@ -111,7 +115,7 @@ export function TimetableDisplay({ result, isLoading, error, onSave }: Timetable
                         <CardTitle className="flex items-center gap-2"><ListX className="text-destructive"/>Unscheduled Exams</CardTitle>
                     </CardHeader>
                     <CardContent>
-                        {result.unscheduled_exams?.length > 0 ? (
+                        {result.unscheduled_exams && result.unscheduled_exams.length > 0 ? (
                             <ul className="space-y-2 text-sm">
                                 {result.unscheduled_exams.map(exam => (
                                     <li key={exam.course_code}>
