@@ -18,19 +18,14 @@ const dataLinks = [
 export default function DataCreationPage() {
     return (
         <div className="space-y-6">
-            <Link href="/data-creation/ai-importer">
-                <Card className="bg-primary/10 border-primary/40 hover:bg-primary/20 transition-colors">
-                    <CardHeader className="flex flex-row items-center gap-4">
-                        <Wand2 className="w-10 h-10 text-primary" />
-                        <div>
-                            <CardTitle className="text-xl">AI Smart Importer</CardTitle>
-                            <CardDescription>
-                                Upload a PDF, image, or CSV to automatically detect and import all your academic data at once.
-                            </CardDescription>
-                        </div>
-                    </CardHeader>
-                </Card>
-            </Link>
+            <Card className="bg-muted/50 border-border">
+                <CardHeader>
+                    <CardTitle>Manual Data Management</CardTitle>
+                    <CardDescription>
+                        Use the cards below to manually manage each section of your university's academic data.
+                    </CardDescription>
+                </CardHeader>
+            </Card>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 pt-6">
                 {dataLinks.map(link => (
