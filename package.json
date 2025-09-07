@@ -10,7 +10,8 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "seed:data": "tsx src/lib/firebase/seed-academic-data.ts"
+    "seed:data": "tsx src/lib/firebase/seed-academic-data.ts",
+    "test": "tsx src/ai/flows/generate-exam-timetable.test.ts"
   },
   "dependencies": {
     "@genkit-ai/googleai": "^1.13.0",
