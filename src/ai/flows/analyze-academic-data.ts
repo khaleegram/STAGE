@@ -3,7 +3,7 @@
 /**
  * @fileOverview AI agent for analyzing academic documents to extract and structure data.
  *
- * This flow can process various document formats (like images or PDFs of tables)
+ * This flow can process text
  * to identify academic entities (Colleges, Departments, Programs, Levels, Courses),
  * understand their properties, and infer their hierarchical relationships.
  *
@@ -180,7 +180,6 @@ function buildStructuredText(lines: string[]) {
 const entityExtractionPrompt = ai.definePrompt({
   name: 'analyzeAcademicDataEntitiesPrompt',
   input: { schema: z.object({
-    documentDataUri: z.string(),
     instructions: z.string().optional(),
     text: z.string(),
   }) },
@@ -264,27 +263,12 @@ const analyzeAcademicDataFlow = ai.defineFlow(
   },
   async (input) => {
     try {
-        const buffer = Buffer.from(input.documentDataUri.split(',')[1], 'base64');
-        let plainText = '';
+        const plainText = input.text;
 
-        if (input.documentDataUri.startsWith('data:application/pdf')) {
-             try {
-                // Dynamically import pdf-parse ONLY when needed.
-                const pdf = (await import('pdf-parse')).default;
-                const pdfData = await pdf(buffer);
-                plainText = pdfData.text;
-             } catch (pdfError) {
-                console.error("Error parsing PDF:", pdfError);
-                throw new Error("Failed to parse the PDF document.");
-             }
-        } else {
-             // For images, we will rely on the model's multimodal capabilities
-        }
-
-        if (!plainText && input.documentDataUri.startsWith('data:application/pdf')) {
+        if (!plainText) {
              return {
                 entities: [],
-                summary: 'The PDF document appears to be empty or could not be read. Please try a different file.'
+                summary: 'The provided text is empty. Please paste some data to analyze.'
             };
         }
         
@@ -296,7 +280,7 @@ const analyzeAcademicDataFlow = ai.defineFlow(
         
         // STEP 4: Feed structured text to the AI for pure parsing
         const { output: rawOutput } = await entityExtractionPrompt({
-            ...input,
+            instructions: input.instructions,
             text: structuredText,
         });
         

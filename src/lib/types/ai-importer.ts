@@ -3,11 +3,9 @@ import { z } from 'zod';
 
 // Input Schema
 export const AnalyzeAcademicDataInputSchema = z.object({
-  documentDataUri: z
+  text: z
     .string()
-    .describe(
-      "The document to analyze, provided as a data URI. This can be an image (e.g., JPEG, PNG) or a PDF. Format: 'data:<mimetype>;base64,<encoded_data>'."
-    ),
+    .describe('The raw text content to analyze.'),
   instructions: z
     .string()
     .optional()

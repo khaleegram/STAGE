@@ -4,9 +4,8 @@
 import { useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
-import { UploadCloud, File as FileIcon, X, Wand2, Loader2, ArrowRight } from 'lucide-react';
+import { Wand2, Loader2, ArrowRight } from 'lucide-react';
 import { analyzeAcademicData } from '@/ai/flows/analyze-academic-data';
 import { AnalyzeAcademicDataOutput, AnalyzedEntity } from '@/lib/types/ai-importer';
 import { EntityTree } from '@/components/data-importer/entity-tree';
@@ -14,17 +13,8 @@ import { EditEntityModal } from '@/components/data-importer/edit-entity-modal';
 import { saveAnalyzedData } from './actions';
 import { Textarea } from '@/components/ui/textarea';
 
-function toBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.readAsDataURL(file);
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = (error) => reject(error);
-  });
-}
-
 export default function AiImporterPage() {
-  const [file, setFile] = useState<File | null>(null);
+  const [text, setText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [analysisResult, setAnalysisResult] = useState<AnalyzeAcademicDataOutput | null>(null);
@@ -33,26 +23,9 @@ export default function AiImporterPage() {
   const [instructions, setInstructions] = useState('');
   const { toast } = useToast();
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selectedFile = e.target.files?.[0];
-    if (selectedFile) {
-      if (selectedFile.size > 10 * 1024 * 1024) {
-          toast({
-              title: "File Too Large",
-              description: "Please upload a file smaller than 10MB.",
-              variant: "destructive"
-          });
-          return;
-      }
-      setFile(selectedFile);
-      setAnalysisResult(null);
-      setEntities([]);
-    }
-  };
-
-  const handleProcessFile = async () => {
-    if (!file) {
-      toast({ title: 'No file selected', description: 'Please choose a file to process.', variant: 'destructive' });
+  const handleProcessText = async () => {
+    if (!text) {
+      toast({ title: 'No text provided', description: 'Please paste some text to process.', variant: 'destructive' });
       return;
     }
 
@@ -61,8 +34,7 @@ export default function AiImporterPage() {
     setEntities([]);
 
     try {
-      const documentDataUri = await toBase64(file);
-      const aiResult = await analyzeAcademicData({ documentDataUri, instructions });
+      const aiResult = await analyzeAcademicData({ text, instructions });
       setAnalysisResult(aiResult);
       setEntities(aiResult.entities);
       toast({ title: 'Analysis Complete', description: 'The AI has processed your document.' });
@@ -92,7 +64,7 @@ export default function AiImporterPage() {
       if (saveResult.success) {
         setAnalysisResult(null);
         setEntities([]);
-        setFile(null);
+        setText('');
       }
     } catch (error: any) {
        toast({
@@ -138,39 +110,20 @@ export default function AiImporterPage() {
         <CardHeader>
           <CardTitle>AI Smart Importer</CardTitle>
           <CardDescription>
-            Upload a single document (PDF, JPG, PNG) containing academic data. The AI will analyze it, identify entities, and infer their relationships.
+            Paste in academic data from a document. The AI will analyze it, identify entities, and infer their relationships.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="border-2 border-dashed border-muted-foreground/50 rounded-lg p-8 text-center bg-muted/20">
-            <Input
-              id="file-upload"
-              type="file"
-              accept=".pdf,.jpg,.jpeg,.png"
-              onChange={handleFileChange}
-              className="hidden"
-            />
-            {!file ? (
-              <label htmlFor="file-upload" className="cursor-pointer space-y-2 flex flex-col items-center">
-                <UploadCloud className="w-12 h-12 text-muted-foreground" />
-                <span className="font-semibold">Click to upload or drag & drop</span>
-                <span className="text-sm text-muted-foreground">PDF, PNG, or JPG (max 10MB)</span>
-              </label>
-            ) : (
-              <div className="flex items-center justify-center gap-4 text-left">
-                <FileIcon className="w-10 h-10 text-primary" />
-                <div>
-                  <p className="font-semibold">{file.name}</p>
-                  <p className="text-sm text-muted-foreground">
-                    {(file.size / 1024).toFixed(2)} KB
-                  </p>
-                </div>
-                <Button variant="ghost" size="icon" onClick={() => { setFile(null); setAnalysisResult(null); setEntities([]); }}>
-                  <X className="w-5 h-5 text-destructive" />
-                </Button>
-              </div>
-            )}
-          </div>
+            <div>
+                <label htmlFor="data-paste" className="text-sm font-medium">Academic Data</label>
+                <Textarea
+                    id="data-paste"
+                    value={text}
+                    onChange={(e) => setText(e.target.value)}
+                    placeholder="Paste your text here... e.g., College of Science\n  Department of Physics\n    B.Sc. Physics\n      100 Level - 50 students"
+                    className="mt-1 min-h-[250px] font-mono text-xs"
+                />
+            </div>
           <div>
             <label htmlFor="instructions" className="text-sm font-medium">Optional Instructions</label>
             <Textarea 
@@ -183,7 +136,7 @@ export default function AiImporterPage() {
             <p className="text-xs text-muted-foreground mt-1">Provide specific instructions to help guide the AI's analysis.</p>
           </div>
           <div className="flex justify-end">
-            <Button onClick={handleProcessFile} disabled={!file || isLoading}>
+            <Button onClick={handleProcessText} disabled={!text || isLoading}>
               {isLoading ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
