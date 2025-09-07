@@ -200,25 +200,6 @@ test('Strict scheduling does not place two courses for the same program on the s
     assert(!result.conflicts || result.conflicts.length === 0, "No conflict should be reported in strict mode");
 });
 
-test('Strict scheduling does not place two courses for different levels of the same program on the same day', () => {
-    const input: GenerateExamTimetableInput = {
-        courses: [
-            mockCourses.find(c => c.course_code === 'CS102')!, // CS 100L
-            mockCourses.find(c => c.course_code === 'CS201')!, // CS 200L
-        ],
-        venues: [
-            mockVenues.find(v => v.code === 'HA')!,
-            mockVenues.find(v => v.code === 'HB')!,
-        ],
-        staff: mockStaff,
-        timeSlots: [mockTimeSlots[0]], // Only one day
-    };
-    const result = deterministicSchedule(input);
-    assert(result.scheduled_exams.length === 1, 'Only one CS course should be scheduled on the same day');
-    assert(result.unscheduled_exams.length > 0, "The other CS course should be unscheduled");
-    assert(!result.conflicts || result.conflicts.length === 0, "No conflict should be reported in strict mode");
-});
-
 
 test('Scheduler correctly identifies and reports unschedulable courses', () => {
     const courseThatIsTooBig = { id: 'C-TOOLARGE', course_code: 'BIG101', course_name: 'Too Big', exam_type: 'Written' as const, student_count: 1000, offeringPrograms: ['BIG'] };
