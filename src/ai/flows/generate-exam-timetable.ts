@@ -73,7 +73,10 @@ const UnscheduledExamSchema = z.object({
 
 const GenerateExamTimetableOutputSchema = z.object({
   scheduled_exams: z.array(ScheduledExamSchema).describe('The list of successfully scheduled exams.'),
-  unscheduled_exams: z.array(UnscheduledExamSchema).describe('A list of exams that could not be scheduled and the reason why.'),
+  unscheduled_exams: z
+    .array(UnscheduledExamSchema)
+    .optional()
+    .describe('A list of exams that could not be scheduled and the reason why.'),
   conflicts: z
     .string()
     .optional()
