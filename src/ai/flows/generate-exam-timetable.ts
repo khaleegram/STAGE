@@ -276,13 +276,14 @@ function deterministicSchedule(input: GenerateExamTimetableInput) {
         for (let si = 0; si < days[d].slots.length; si++) {
             const attempt = canPlaceCourseAt(course, day, si, true);
             if (attempt.ok && attempt.venueIds && attempt.invs) {
-                placeCourse(course, day, si, attempt.venueIds, attempt.invs);
+                // Check for conflicts before placing
                 course.offeringPrograms.forEach(p => {
-                    if (programDayMap[p]?.size > 1) { // This is an approximation
+                    if (programDayMap[p] && programDayMap[p].has(day)) {
                        const conflictMsg = `Program/level ${p} has >1 exam on ${day} (forced for ${course.course_code})`;
                        conflicts.push({ program: p, date: day, reason: conflictMsg });
                     }
                 });
+                placeCourse(course, day, si, attempt.venueIds, attempt.invs);
                 placed = true;
                 break;
             }
@@ -432,7 +433,3 @@ const generateExamTimetableFlow = ai.defineFlow(
     }
   }
 );
-
-    
-
-    
