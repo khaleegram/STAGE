@@ -117,6 +117,49 @@ function inferTypeFromName(name: string): AnalyzedEntity['type'] | null {
     return null;
 }
 
+// Preprocessing Step 2: Tag Lines
+function detectLineType(line: string) {
+    if (/^College of/i.test(line)) return 'College';
+    if (/^Department of/i.test(line)) return 'Department';
+    if (/\b(B\.Sc|B\.A|B\.N\.Sc|B\.Rad|D\.Pt|Bachelor of)\b/i.test(line)) return 'Program';
+    if (/^\d{3,4}\s*Level/i.test(line)) return 'Level';
+    return 'Other';
+}
+
+// Preprocessing Step 3: Rebuild a structured text block
+function buildStructuredText(lines: string[]) {
+    let structuredText = '';
+    let currentCollege = '';
+    let currentDepartment = '';
+    let currentProgram = '';
+
+    for (const line of lines) {
+        const type = detectLineType(line);
+
+        switch (type) {
+            case 'College':
+                currentCollege = line;
+                structuredText += `COLLEGE: ${line}\n`;
+                break;
+            case 'Department':
+                currentDepartment = line;
+                structuredText += `  DEPARTMENT: ${line}\n`;
+                break;
+            case 'Program':
+                currentProgram = line;
+                structuredText += `    PROGRAM: ${line}\n`;
+                break;
+            case 'Level':
+                structuredText += `      LEVEL: ${line}\n`;
+                break;
+            case 'Other':
+                // We can decide to ignore 'Other' or handle it differently. For now, we'll ignore it to keep the input clean.
+                break;
+        }
+    }
+    return structuredText;
+}
+
 
 const entityExtractionPrompt = ai.definePrompt({
   name: 'analyzeAcademicDataEntitiesPrompt',
@@ -126,9 +169,9 @@ const entityExtractionPrompt = ai.definePrompt({
     text: z.string(),
   }) },
   output: { schema: RawEntityExtractionOutputSchema }, // Use the flexible schema for raw output
-  prompt: `You are an expert AI data analyst specializing in academic records for a university. Your task is to analyze the provided document text and extract all academic entities, structure them, and infer their hierarchical relationships.
+  prompt: `You are an expert AI data analyst specializing in academic records for a university. Your task is to analyze the provided STRUCTURED TEXT and extract all academic entities.
 
-**DOCUMENT TEXT FOR ANALYSIS:**
+**STRUCTURED DOCUMENT TEXT FOR ANALYSIS:**
 {{{text}}}
 
 {{#if instructions}}
@@ -139,38 +182,31 @@ Pay close attention to these instructions and prioritize them in your analysis:
 
 **YOUR TASK:**
 
-1.  **Analyze the Text:** Carefully examine the entire text. It is structured hierarchically.
+1.  **Analyze the Structured Text:** The text has been pre-processed into a clear hierarchy.
 
-2.  **Identify Entities:** Detect every academic entity. The possible types are:
-    *   **College**: The highest academic division (e.g., "COLLEGE OF NATURAL AND APPLIED SCIENCES").
-    *   **Department**: A division within a College (e.g., "Department of Computer Science").
-    *   **Program**: A degree program within a Department (e.g., "B.Sc. Software Engineering").
-    *   **Level**: An academic year within a Program (e.g., "100 Level", "200 Level").
-    *   **Course**: A specific course within a Level (e.g., "CSC 101 - Introduction to Programming").
+2.  **Identify Entities:** Based on the labels (COLLEGE, DEPARTMENT, PROGRAM, LEVEL), detect every academic entity.
 
 3.  **Extract Properties:** For each entity, extract all available properties.
-    *   The \`name\` is the primary identifier. For Colleges, ensure the name is in ALL CAPS (e.g., "COLLEGE OF NATURAL AND APPLIED SCIENCES").
-    *   For Colleges, generate a short, intuitive code by creating an acronym from the meaningful words in the name, EXCLUDING the words "COLLEGE OF". For example, "COLLEGE OF NATURAL AND APPLIED SCIENCES" should produce the code "NAS". Put this in the \`properties.code\` field.
-    *   For Courses, ensure the \`course_code\` property is in ALL CAPS (e.g., "CSC101").
-    *   Put all other data into the \`properties\` object. For example, a Course might have \`{ course_code: "CSC101", credit_unit: 3 }\`. A Level might have \`{ students_count: 250 }\`.
+    *   The \`name\` is the primary identifier (the text after the label).
+    *   For **Colleges**, ensure the \`name\` is in ALL CAPS. Also, generate a short, intuitive code by creating an acronym from the meaningful words in the name, EXCLUDING "COLLEGE OF". For example, "COLLEGE OF NATURAL AND APPLIED SCIENCES" should produce the code "NAS". Put this in the \`properties.code\` field.
+    *   For **Levels**, parse the student count. For a line like "100 Level – 109", the \`name\` is "100 Level" and the \`properties.students_count\` is \`109\`.
 
-4.  **Infer Hierarchy:** This is the most critical step. Based on the document's layout, indentation, and context, determine the parent-child relationships.
-    *   A Course belongs to a Level.
-    *   A Level belongs to a Program.
-    *   A Program belongs to a Department.
-    *   A Department belongs to a College.
-    *   For each entity, set its \`parentId\` to the unique \`id\` of its parent from the SAME analysis. If an entity has no parent (like a College), its \`parentId\` must be \`null\` (the JSON value null, not the string "null").
+4.  **Infer Hierarchy:** This is the most critical step. Use the indentation and labels from the structured text to determine the parent-child relationships.
+    *   A Level's parent is the PROGRAM it is listed under.
+    *   A Program's parent is the DEPARTMENT it is listed under.
+    *   A Department's parent is the COLLEGE it is listed under.
+    *   For each entity, set its \`parentId\` to the unique \`id\` of its parent from the SAME analysis. If an entity has no parent (like a College), its \`parentId\` must be \`null\`.
 
 5.  **Generate UUIDs:** Assign a unique v4 UUID to the \`id\` field for EVERY entity you create. This is crucial for establishing the \`parentId\` links.
 
 6.  **Assess Confidence and Reasoning:** For each entity, provide:
-    *   \`confidence\`: Your confidence score (0.0 to 1.0) for the extracted data and the inferred parent link.
-    *   \`reasoning\`: A short sentence explaining your logic. E.g., "Identified as a Course under '100 Level' due to its format and position in the table."
+    *   \`confidence\`: Your confidence score (0.9 to 1.0, since the text is pre-structured).
+    *   \`reasoning\`: A short sentence explaining your logic. E.g., "Identified as a Program under 'Department of Computer and Info Tech' due to its label and position."
 
-7.  **Set Initial Status:** For this initial analysis, set the \`status\` of all entities to \`new\`.
+7.  **Set Initial Status:** Set the \`status\` of all entities to \`new\`.
 
 **VERY IMPORTANT - OUTPUT FORMAT:**
-Your final output MUST be a single JSON object containing only the "entities" array. Follow this template EXACTLY. Ensure ALL required fields are present for every entity, even if the value is null.
+Your final output MUST be a single JSON object containing only the "entities" array. Follow this template EXACTLY.
 \`\`\`json
 {
   "entities": [
@@ -180,7 +216,7 @@ Your final output MUST be a single JSON object containing only the "entities" ar
       "name": "...",
       "properties": { ... },
       "parentId": null,
-      "confidence": 0.9,
+      "confidence": 0.95,
       "reasoning": "...",
       "status": "new"
     }
@@ -227,9 +263,7 @@ const analyzeAcademicDataFlow = ai.defineFlow(
                 throw new Error("Failed to parse the PDF document.");
              }
         } else {
-             // For images, we are currently relying on the model's multimodal capabilities
-             // In a more advanced implementation, we might use a dedicated OCR service here
-             // For now, we'll pass the URI and let the model handle it.
+             // For images, we will rely on the model's multimodal capabilities
         }
 
         if (!plainText && input.documentDataUri.startsWith('data:application/pdf')) {
@@ -239,28 +273,28 @@ const analyzeAcademicDataFlow = ai.defineFlow(
             };
         }
         
-        // STEP 1: Extract the structured entity data from the document.
+        // ** PREPROCESSING PIPELINE **
+        // Step 1: Split Lines
+        const lines = plainText.split('\n').map(l => l.trim()).filter(Boolean);
+        // Step 2 & 3: Tag lines and rebuild a structured text block
+        const structuredText = buildStructuredText(lines);
+
+        // STEP 4: Feed structured text to the AI
         const { output: rawOutput } = await entityExtractionPrompt({
             ...input,
-            text: plainText,
+            text: structuredText, // Use the new structured text
         });
 
-        if (!rawOutput || !rawOutput.entities) {
+        if (!rawOutput || !rawOutput.entities || rawOutput.entities.length === 0) {
             console.warn("AI returned no entities. Raw output:", JSON.stringify(rawOutput));
-            throw new Error("AI failed to extract any entities from the document.");
-        }
-
-        // STEP 2: Sanitize the raw AI output to ensure it's valid.
-        const sanitizedEntities = sanitizeEntities(rawOutput.entities);
-
-        if (sanitizedEntities.length === 0) {
-            return {
+             return {
                 entities: [],
                 summary: 'The AI could not identify any structured academic data in the document. Please check the document or try providing more specific instructions.'
             };
         }
+
+        const sanitizedEntities = sanitizeEntities(rawOutput.entities);
         
-        // STEP 3: Generate a summary based on the *sanitized* entities.
         let summaryText = `Successfully extracted ${sanitizedEntities.length} entities.`;
         try {
             const result = await summaryPrompt({ data: sanitizedEntities });
@@ -269,17 +303,13 @@ const analyzeAcademicDataFlow = ai.defineFlow(
             console.warn("Could not generate AI summary, using default. Error:", summaryError);
         }
 
-        // STEP 4: Combine the results and return.
         return {
             entities: sanitizedEntities,
             summary: summaryText,
         };
     } catch (e: any) {
         console.error("Error in analyzeAcademicDataFlow:", e);
-        // Throw a more user-friendly error message
         throw new Error(`AI analysis failed. The AI service may be temporarily unavailable or could not process the document. Please try again later. (Details: ${e.message})`);
     }
   }
 );
-
-    
