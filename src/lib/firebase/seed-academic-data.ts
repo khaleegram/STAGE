@@ -3,7 +3,7 @@ import { config } from 'dotenv';
 config();
 
 import { db } from '../firebase-admin';
-import { collection, writeBatch, getDocs, query, where, addDoc } from 'firebase/firestore';
+import { CollectionReference, WriteBatch } from 'firebase-admin/firestore';
 
 // Hardcoded data from the user's document
 const data = `
@@ -228,7 +228,7 @@ const createFallbackCode = (name: string) => {
 
 async function seedData() {
     console.log("Starting data seeding process...");
-    const batch = writeBatch(db);
+    const batch: WriteBatch = db.batch();
 
     const lines = data.trim().split('\n');
 
@@ -246,11 +246,9 @@ async function seedData() {
         if (trimmedLine.startsWith('College of')) {
             const name = trimmedLine.toUpperCase();
             const code = createFallbackCode(name);
-            const collegeRef = collection(db, 'colleges');
-            const newCollege = { name, code, createdAt: new Date() };
-            
-            const docRef = await addDoc(collegeRef, newCollege);
-            currentCollegeId = docRef.id;
+            const collegeRef = db.collection('colleges').doc();
+            currentCollegeId = collegeRef.id;
+            batch.set(collegeRef, { name, code, short_name: code, createdAt: new Date() });
             
             console.log(`Created College: ${name}`);
             createdCount++;
@@ -261,11 +259,9 @@ async function seedData() {
                 continue;
             }
             const name = toTitleCase(trimmedLine.replace('Department of ', ''));
-            const deptRef = collection(db, 'departments');
-            const newDept = { name, collegeId: currentCollegeId, createdAt: new Date() };
-            
-            const docRef = await addDoc(deptRef, newDept);
-            currentDepartmentId = docRef.id;
+            const deptRef = db.collection('departments').doc();
+            currentDepartmentId = deptRef.id;
+            batch.set(deptRef, { name, collegeId: currentCollegeId, createdAt: new Date() });
             
             console.log(`  Created Department: ${name}`);
             createdCount++;
@@ -276,7 +272,8 @@ async function seedData() {
                 continue;
             }
             const name = toTitleCase(trimmedLine);
-            const programRef = collection(db, 'programs');
+            const programRef = db.collection('programs').doc();
+            currentProgramId = programRef.id;
             // A simple guess for max_level, can be adjusted.
             currentProgramMaxLevel = name.includes('D.Pt') ? 6 : (name.includes('B.N.Sc') ? 5 : 4);
             const newProgram = { 
@@ -286,9 +283,7 @@ async function seedData() {
                 createdAt: new Date(),
                 expected_intake: 0, 
             };
-            
-            const docRef = await addDoc(programRef, newProgram);
-            currentProgramId = docRef.id;
+            batch.set(programRef, newProgram);
             
             console.log(`    Created Program: ${name}`);
             createdCount++;
@@ -304,15 +299,14 @@ async function seedData() {
             const students_count = parts.length > 1 ? parseInt(parts[1].trim(), 10) : 0;
 
             if (level) {
-                const levelRef = collection(db, 'levels');
+                const levelRef = db.collection('levels').doc();
                 const newLevel = {
                     programId: currentProgramId,
                     level,
                     students_count,
                     createdAt: new Date()
                 };
-                
-                await addDoc(levelRef, newLevel);
+                batch.set(levelRef, newLevel);
                 
                 console.log(`      Created Level: ${level * 100} with ${students_count} students`);
                 createdCount++;
@@ -320,6 +314,7 @@ async function seedData() {
         }
     }
 
+    await batch.commit();
     console.log("\n------------------------------------");
     console.log(`Seeding complete. Created ${createdCount} total records.`);
     console.log("Please check your Firestore database to confirm the data.");
@@ -329,8 +324,8 @@ async function seedData() {
 // Check if there is existing data before seeding
 async function main() {
     console.log("Checking for existing data...");
-    const collegesQuery = query(collection(db, 'colleges'), where("name", "==", "COLLEGE OF COMPUTING"));
-    const snapshot = await getDocs(collegesQuery);
+    const collegesQuery = db.collection('colleges').where("name", "==", "COLLEGE OF COMPUTING");
+    const snapshot = await collegesQuery.get();
 
     if (!snapshot.empty) {
         console.log("\nWARNING: Data may already exist in your database.");
@@ -344,4 +339,7 @@ async function main() {
     await seedData();
 }
 
-main().catch(console.error);
+main().catch(e => {
+    console.error("An error occurred during the seeding process:");
+    console.error(e);
+});
