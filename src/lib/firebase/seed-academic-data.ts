@@ -2,7 +2,7 @@
 import { config } from 'dotenv';
 config();
 
-import { db } from '../firebase';
+import { db } from '../firebase-admin';
 import { collection, writeBatch, getDocs, query, where, addDoc } from 'firebase/firestore';
 
 // Hardcoded data from the user's document
@@ -345,5 +345,3 @@ async function main() {
 }
 
 main().catch(console.error);
-
-    
