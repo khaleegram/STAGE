@@ -158,10 +158,16 @@ const generateExamTimetableFlow = ai.defineFlow(
       exam.invigilators &&
       Array.isArray(exam.invigilators)
     );
+    
+    const validatedUnscheduledExams = output.unscheduled_exams?.filter(exam =>
+      exam.course_code && exam.reason
+    );
+
 
     return {
       ...output,
       scheduled_exams: validatedScheduledExams,
+      unscheduled_exams: validatedUnscheduledExams,
     };
   }
 );
