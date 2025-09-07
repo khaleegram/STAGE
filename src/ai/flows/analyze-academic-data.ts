@@ -116,8 +116,8 @@ function linkAndSanitizeEntities(rawEntities: z.infer<typeof RawEntitySchema>[])
             type: entityType,
             name: raw.name || 'Untitled Entity',
             properties: raw.properties || {},
-            confidence: raw.confidence as number || 0.95,
-            reasoning: raw.reasoning as string || `Extracted as ${entityType}`,
+            confidence: 0.95, // Since this is now mostly deterministic, we can hardcode a high confidence
+            reasoning: `Extracted as ${entityType} and linked to parent based on document order.`,
             status: 'new',
         };
         
@@ -155,15 +155,15 @@ function buildStructuredText(lines: string[]) {
         switch(type) {
             case 'College':
                 currentCollege = line;
-                structuredText += `${currentCollege}\n`;
+                structuredText += `${line}\n`;
                 break;
             case 'Department':
                 currentDept = line;
-                structuredText += `  ${currentDept}\n`;
+                structuredText += `  ${line}\n`;
                 break;
             case 'Program':
                 currentProgram = line;
-                structuredText += `    ${currentProgram}\n`;
+                structuredText += `    ${line}\n`;
                 break;
             case 'Level':
                  structuredText += `      ${line}\n`;
