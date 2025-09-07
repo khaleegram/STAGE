@@ -6,7 +6,7 @@ import { db } from '../firebase-admin';
 import { CollectionReference, WriteBatch } from 'firebase-admin/firestore';
 
 // Hardcoded data from the user's document
-const data = `
+const academicData = `
 College of Computing
 Department of Computer and Information Technology
 B.Sc. Computer Science
@@ -203,6 +203,47 @@ B.A. (Ed) Islamic Studies
 400 Level – 9
 `;
 
+const venueData = [
+    { name: 'Muhammad Lawal Kaita Up Left', code: 'MLKUL', capacity: 50 },
+    { name: 'Muhammad Lawal Kaita Up Right', code: 'MLKUR', capacity: 50 },
+    { name: 'Muhammad Lawal Kaita', code: 'MLK', capacity: 312 },
+    { name: 'Block H Up', code: 'BHU', capacity: 90 },
+    { name: 'Block H Down', code: 'BHD', capacity: 50 },
+    { name: 'Block I Up', code: 'BIU', capacity: 90 },
+    { name: 'Block I Down LR1', code: 'BIDLR1', capacity: 50 },
+    { name: 'Block I Down LR2', code: 'BIDLR2', capacity: 50 },
+    { name: 'Block J1', code: 'BJ1', capacity: 90 },
+    { name: 'Block J2', code: 'BJ2', capacity: 50 },
+    { name: 'Block J3', code: 'BJ3', capacity: 50 },
+    { name: 'Out Hall', code: 'OH', capacity: 160 },
+    { name: 'New Block Down 1', code: 'NBD1', capacity: 50 },
+    { name: 'New Block Down 2', code: 'NBD2', capacity: 50 },
+    { name: 'New Block Up 1', code: 'NBU1', capacity: 50 },
+    { name: 'New Block Up 2', code: 'NBU2', capacity: 50 },
+    { name: 'Ado Garki Hall', code: 'AGH', capacity: 320 },
+    { name: 'Block D', code: 'BD', capacity: 90 },
+    { name: 'Block E', code: 'BE', capacity: 90 },
+    { name: 'Block F', code: 'BF', capacity: 90 },
+    { name: 'Block C', code: 'BC', capacity: 90 },
+    { name: 'Block A Down', code: 'BAD', capacity: 44 },
+    { name: 'Block A Up L1', code: 'BAUL1', capacity: 50 },
+    { name: 'Block A Up L2', code: 'BAUL2', capacity: 50 },
+    { name: 'Multi Purpose Hall', code: 'MPH', capacity: 160 },
+    { name: 'New Hall 1', code: 'NH1', capacity: 60 },
+    { name: 'New Hall 2', code: 'NH2', capacity: 60 },
+    { name: 'New Hall 3', code: 'NH3', capacity: 60 },
+    { name: 'New Hall 4', code: 'NH4', capacity: 60 },
+];
+
+const staffData = [
+    { name: 'Dr. Aminu Musa', email: 'aminu.musa@example.com', phone: '123-456-7890', position: 'Principal Lecturer' },
+    { name: 'Prof. Fatima Bello', email: 'fatima.bello@example.com', phone: '123-456-7891', position: 'Head of Department' },
+    { name: 'Mr. Ibrahim Yusuf', email: 'ibrahim.yusuf@example.com', phone: '123-456-7892', position: 'Senior Lecturer' },
+    { name: 'Mrs. Aisha Lawal', email: 'aisha.lawal@example.com', phone: '123-456-7893', position: 'Lecturer' },
+    { name: 'Dr. Sani Garba', email: 'sani.garba@example.com', phone: '123-456-7894', position: 'Technologist' },
+    { name: 'Ms. Hadiza Abubakar', email: 'hadiza.abubakar@example.com', phone: '123-456-7895', position: 'Admin Officer' },
+];
+
 // Helper function to Title Case strings
 function toTitleCase(str: string): string {
     if (!str) return '';
@@ -226,11 +267,36 @@ const createFallbackCode = (name: string) => {
         .slice(0, 5) || 'N/A';
 }
 
+async function clearCollection(collectionName: string) {
+    console.log(`Clearing ${collectionName} collection...`);
+    const collectionRef = db.collection(collectionName);
+    const snapshot = await collectionRef.limit(500).get();
+    
+    if (snapshot.empty) {
+        console.log(`${collectionName} is already empty.`);
+        return;
+    }
+
+    const batch = db.batch();
+    snapshot.docs.forEach(doc => {
+        batch.delete(doc.ref);
+    });
+
+    await batch.commit();
+    console.log(`${collectionName} collection cleared.`);
+
+    // Recurse if there are more documents to delete
+    if (snapshot.size === 500) {
+        await clearCollection(collectionName);
+    }
+}
+
+
 async function seedAcademicStructure() {
     console.log("Starting academic structure seeding process...");
     const batch: WriteBatch = db.batch();
 
-    const lines = data.trim().split('\n');
+    const lines = academicData.trim().split('\n');
 
     let currentCollegeId: string | null = null;
     let currentDepartmentId: string | null = null;
@@ -250,7 +316,7 @@ async function seedAcademicStructure() {
             currentCollegeId = collegeRef.id;
             batch.set(collegeRef, { name, code, short_name: code, createdAt: new Date() });
             
-            console.log(`Created College: ${name}`);
+            console.log(`Creating College: ${name}`);
             createdCount++;
 
         } else if (trimmedLine.startsWith('Department of')) {
@@ -263,7 +329,7 @@ async function seedAcademicStructure() {
             currentDepartmentId = deptRef.id;
             batch.set(deptRef, { name, collegeId: currentCollegeId, createdAt: new Date() });
             
-            console.log(`  Created Department: ${name}`);
+            console.log(`  Creating Department: ${name}`);
             createdCount++;
 
         } else if (trimmedLine.match(/\b(B\.Sc|B\.A|D\.Pt|B\.Rad|B\.N\.Sc|Bachelor of|B\.Sc\.\s\(Ed\)|B\.A\.\s\(Ed\))\b/i)) {
@@ -285,7 +351,7 @@ async function seedAcademicStructure() {
             };
             batch.set(programRef, newProgram);
             
-            console.log(`    Created Program: ${name}`);
+            console.log(`    Creating Program: ${name}`);
             createdCount++;
 
         } else if (trimmedLine.match(/^\d{3,4}\s*Level/i)) {
@@ -308,7 +374,7 @@ async function seedAcademicStructure() {
                 };
                 batch.set(levelRef, newLevel);
                 
-                console.log(`      Created Level: ${level * 100} with ${students_count} students`);
+                console.log(`      Creating Level: ${level * 100} with ${students_count} students`);
                 createdCount++;
             }
         }
@@ -363,9 +429,9 @@ async function seedCourses() {
             }
 
             for (let i = 1; i <= courseCount; i++) {
-                const prefix = Object.keys(coursePrefixes).find(p => programName.includes(p)) || 'GEN';
+                const prefix = Object.keys(coursePrefixes).find(p => programName.toLowerCase().includes(p.toLowerCase())) || 'GEN';
                 const courseCode = `${prefix}${levelNumber}0${i}`;
-                const courseName = `${programName} Course ${levelNumber}0${i}`;
+                const courseName = `${toTitleCase(prefix)} Course ${levelNumber}0${i}`;
                 const credit_unit = Math.floor(Math.random() * 3) + 1; // 1-3
                 const exam_type = levelNumber === 1 ? 'CBT' : 'Written';
                 
@@ -389,24 +455,121 @@ async function seedCourses() {
     console.log(`\nCourse seeding complete. Created ${coursesCreatedCount} courses.`);
 }
 
+async function seedVenues() {
+    console.log("\nSeeding venues...");
+    const batch = db.batch();
+    for (const venue of venueData) {
+        const venueRef = db.collection('venues').doc();
+        batch.set(venueRef, { ...venue, venue_type: 'Written', createdAt: new Date() });
+    }
+    await batch.commit();
+    console.log(`${venueData.length} venues seeded successfully.`);
+}
+
+async function seedStaff() {
+    console.log("\nSeeding staff...");
+    const batch = db.batch();
+    // Assign staff to random departments for variety
+    const departmentsSnapshot = await db.collection('departments').get();
+    const departments = departmentsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+    if (departments.length === 0) {
+        console.log("No departments found. Cannot assign staff.");
+        return;
+    }
+    
+    for (const staff of staffData) {
+        const staffRef = db.collection('staffs').doc();
+        const randomDept = departments[Math.floor(Math.random() * departments.length)];
+        batch.set(staffRef, { 
+            ...staff,
+            departmentId: randomDept.id,
+            collegeId: randomDept.collegeId, 
+            createdAt: new Date() 
+        });
+    }
+    await batch.commit();
+    console.log(`${staffData.length} staff members seeded successfully.`);
+}
+
+async function seedCombinedCourses() {
+    console.log("\nSeeding combined courses...");
+    const batch = db.batch();
+
+    // Example: Combine "Advanced Algorithms" for SE and CSC 400L
+    const senProg = await db.collection('programs').where('name', '==', 'B.sc. Software Engineering').get();
+    const cscProg = await db.collection('programs').where('name', '==', 'B.sc. Computer Science').get();
+
+    if (senProg.empty || cscProg.empty) {
+        console.log("Could not find both SE and CSC programs. Skipping combined course.");
+        return;
+    }
+
+    const senProgId = senProg.docs[0].id;
+    const cscProgId = cscProg.docs[0].id;
+
+    const sen400Level = await db.collection('levels').where('programId', '==', senProgId).where('level', '==', 4).get();
+    const csc400Level = await db.collection('levels').where('programId', '==', cscProgId).where('level', '==', 4).get();
+
+    if (sen400Level.empty || csc400Level.empty) {
+        console.log("Could not find 400 level for SE or CSC. Skipping combined course.");
+        return;
+    }
+
+    const sen400LevelId = sen400Level.docs[0].id;
+    const csc400LevelId = csc400Level.docs[0].id;
+
+    // Create a base course to combine
+    const baseCourseRef = db.collection('courses').doc();
+    const baseCourse = {
+        programId: senProgId,
+        levelId: sen400LevelId,
+        course_code: 'SEN499',
+        course_name: 'Advanced Algorithms',
+        credit_unit: 3,
+        exam_type: 'Written',
+        createdAt: new Date(),
+    };
+    batch.set(baseCourseRef, baseCourse);
+
+    // Create the combined course record
+    const combinedCourseRef = db.collection('combined_courses').doc();
+    batch.set(combinedCourseRef, {
+        base_course_id: baseCourseRef.id,
+        course_code: baseCourse.course_code,
+        course_name: baseCourse.course_name,
+        exam_type: baseCourse.exam_type,
+        createdAt: new Date(),
+    });
+
+    // Add offerings
+    const offering1Ref = combinedCourseRef.collection('offerings').doc();
+    batch.set(offering1Ref, { programId: senProgId, levelId: sen400LevelId });
+
+    const offering2Ref = combinedCourseRef.collection('offerings').doc();
+    batch.set(offering2Ref, { programId: cscProgId, levelId: csc400LevelId });
+
+    await batch.commit();
+    console.log("Combined course seeded successfully.");
+}
+
 
 // Check if there is existing data before seeding
 async function main() {
-    console.log("Checking for existing data...");
-    const collegesQuery = db.collection('colleges').where("name", "==", "COLLEGE OF COMPUTING");
-    const snapshot = await collegesQuery.get();
-
-    if (!snapshot.empty) {
-        console.log("\nWARNING: Academic structure may already exist.");
-        console.log("Found at least one college ('COLLEGE OF COMPUTING').");
-        console.log("Skipping academic structure seeding to prevent duplicates.");
-    } else {
-        console.log("No existing academic structure found. Proceeding with structure seeding...");
-        await seedAcademicStructure();
-    }
+    console.log("Starting full data seeding process...");
     
-    // Always attempt to seed courses, the function itself will check if they exist.
+    // Clear existing data
+    await clearCollection('courses');
+    await clearCollection('venues');
+    await clearCollection('staffs');
+    await clearCollection('combined_courses');
+    // NOTE: Not clearing colleges, departments, programs, levels as they are the base structure
+    
+    // Seed new data
     await seedCourses();
+    await seedVenues();
+    await seedStaff();
+    await seedCombinedCourses();
 
     console.log("\n------------------------------------");
     console.log("Seeding process finished.");
