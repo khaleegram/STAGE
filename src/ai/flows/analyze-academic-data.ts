@@ -43,14 +43,14 @@ const RawEntityPropertiesSchema = z.object({
     students_count: z.number().optional(),
     max_level: z.number().optional(),
     exam_type: z.enum(['CBT', 'Written']).optional(),
-}).passthrough();
+});
 
 
 const RawEntitySchema = z.object({
   type: z.string().optional(),
   name: z.string().optional(),
   properties: RawEntityPropertiesSchema.optional(),
-}).passthrough();
+});
 
 const RawEntityExtractionOutputSchema = z.object({
     entities: z.array(RawEntitySchema).describe('A flat list of all academic entities found in the document, in the order they appear.'),
@@ -243,9 +243,9 @@ Your final output MUST be a single JSON object containing only the "entities" ar
 const summaryPrompt = ai.definePrompt({
     name: 'summarizeAcademicDataPrompt',
     input: { schema: z.object({ text: z.string() }) },
-    prompt: `Based on the following text extracted from a document, write a brief, one or two-sentence high-level summary of what was found. Mention the primary types of entities you see (e.g., Colleges, Programs, student counts).
+    prompt: `Based on the following structured text from a document, write a brief, one or two-sentence high-level summary of what was found. Mention the primary types of entities you see (e.g., Colleges, Programs, student counts).
 
-    **Extracted Text:**
+    **Structured Text:**
     {{{text}}}
     
     **Example Summary:**
@@ -296,10 +296,10 @@ const analyzeAcademicDataFlow = ai.defineFlow(
         const linkedEntities = linkAndSanitizeEntities(rawOutput.entities);
         
         let summaryText = `Successfully extracted ${linkedEntities.length} entities.`;
-        // Generate summary from the original text for more context.
-        if (plainText) {
+        // Generate summary from the structured text for more context and accuracy.
+        if (structuredText) {
             try {
-                const result = await summaryPrompt({ text: plainText.substring(0, 2000) }); // Limit summary text length
+                const result = await summaryPrompt({ text: structuredText });
                 summaryText = result.text!;
             } catch (summaryError) {
                 console.warn("Could not generate AI summary, using default. Error:", summaryError);
