@@ -185,7 +185,11 @@ function deterministicSchedule(input: GenerateExamTimetableInput) {
   let unscheduled: UnscheduledLocal[] = [];
   let conflicts: { program: string; date: string; reason: string }[] = [];
 
-  const sortedCourses = [...courses].sort((a,b) => b.student_count - a.student_count);
+  const sortedCourses = [...courses].sort((a, b) => {
+    if (a.exam_type === 'CBT' && b.exam_type !== 'CBT') return -1;
+    if (a.exam_type !== 'CBT' && b.exam_type === 'CBT') return 1;
+    return b.student_count - a.student_count;
+  });
   
   function canPlaceCourseAt(course: CourseDet, day: string, slotIndex: number, allowProgramCollision=false) {
     const dayData = days.find(d => d.day === day);
@@ -278,7 +282,7 @@ function deterministicSchedule(input: GenerateExamTimetableInput) {
             if (attempt.ok && attempt.venueIds && attempt.invs) {
                 // Check for conflicts before placing
                 course.offeringPrograms.forEach(p => {
-                    if (programDayMap[p] && programDayMap[p].has(day)) {
+                    if (programDayMap[p]?.has(day)) {
                        const conflictMsg = `Program/level ${p} has >1 exam on ${day} (forced for ${course.course_code})`;
                        conflicts.push({ program: p, date: day, reason: conflictMsg });
                     }
