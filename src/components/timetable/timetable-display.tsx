@@ -117,8 +117,8 @@ export function TimetableDisplay({ result, isLoading, error, onSave }: Timetable
                     <CardContent>
                         {result.unscheduled_exams && result.unscheduled_exams.length > 0 ? (
                             <ul className="space-y-2 text-sm">
-                                {result.unscheduled_exams.map(exam => (
-                                    <li key={exam.course_code}>
+                                {result.unscheduled_exams.map((exam, index) => (
+                                    <li key={`${exam.course_code}-${index}`}>
                                         <span className="font-semibold">{exam.course_code}:</span> {exam.reason}
                                     </li>
                                 ))}
@@ -128,12 +128,16 @@ export function TimetableDisplay({ result, isLoading, error, onSave }: Timetable
                 </Card>
             </div>
 
-            {result.conflicts && (
+            {result.conflicts && result.conflicts.length > 0 && (
               <Alert variant="destructive">
                 <AlertTriangle className="h-4 w-4" />
                 <AlertTitle>Scheduling Conflicts Permitted!</AlertTitle>
                 <AlertDescription>
-                  <pre className="whitespace-pre-wrap font-mono text-sm">{result.conflicts}</pre>
+                    <ul className="list-disc pl-5">
+                    {result.conflicts.map((conflict, index) => (
+                        <li key={index}>{conflict.reason}</li>
+                    ))}
+                    </ul>
                 </AlertDescription>
               </Alert>
             )}
