@@ -1,3 +1,4 @@
+
 'use server';
 
 /**
@@ -245,8 +246,10 @@ function deterministicSchedule(input: GenerateExamTimetableInput) {
     });
 
     rec.invigilators.forEach(invName => {
-        const slotIndex = days.find(d=>d.day === rec.date)!.slots.findIndex(s=>s.time === rec.time);
-        staffSchedule[invName]?.[rec.date]?.delete(slotIndex);
+        if (staffSchedule[invName]) {
+            const slotIndex = days.find(d=>d.day === rec.date)!.slots.findIndex(s=>s.time === rec.time);
+            staffSchedule[invName]?.[rec.date]?.delete(slotIndex);
+        }
     });
 
     courseDef.offeringPrograms.forEach(p => {
@@ -426,6 +429,19 @@ const generateExamTimetableFlow = ai.defineFlow(
     outputSchema: GenerateExamTimetableOutputSchema,
   },
   async (input) => {
-      return await generateExamTimetable(input);
+      const result = await generateExamTimetable(input);
+      // Data sanitization step
+      const sanitizedScheduled = result.scheduled_exams.filter(exam => 
+        exam.course_code && exam.date && exam.time && exam.venue_codes && exam.invigilators
+      );
+      const sanitizedUnscheduled = result.unscheduled_exams?.filter(exam =>
+        exam.course_code && exam.reason
+      ) || [];
+
+      return {
+        ...result,
+        scheduled_exams: sanitizedScheduled,
+        unscheduled_exams: sanitizedUnscheduled,
+      };
   }
 );
