@@ -7,12 +7,27 @@ import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { Timetable } from '@/lib/types';
 
+const RecommendationSchema = z.object({
+    add_days: z.number().optional(),
+    add_cbt_venues: z.number().optional(),
+    add_written_venues: z.number().optional(),
+    add_invigilators: z.number().optional(),
+    other_suggestions: z.array(z.string()).optional(),
+}).optional();
+
+const ConflictSchema = z.object({
+    program: z.string(),
+    date: z.string(),
+    reason: z.string(),
+});
+
 const SaveTimetableInputSchema = z.object({
   name: z.string().min(1, 'Timetable name is required.'),
-  scheduled_exams: z.array(z.any()), // Keeping these as 'any' for simplicity
+  scheduled_exams: z.array(z.any()),
   unscheduled_exams: z.array(z.any()),
-  conflicts: z.string().optional(),
+  conflicts: z.array(ConflictSchema).optional(),
   summary_report: z.string().optional(),
+  recommendations: RecommendationSchema,
 });
 
 type SaveTimetableInput = z.infer<typeof SaveTimetableInputSchema>;
@@ -21,6 +36,7 @@ export async function saveTimetable(input: SaveTimetableInput): Promise<{ succes
   const validatedFields = SaveTimetableInputSchema.safeParse(input);
 
   if (!validatedFields.success) {
+    console.error("Save Timetable Validation Error:", validatedFields.error.flatten());
     return { success: false, message: 'Invalid timetable data provided.' };
   }
 
@@ -58,7 +74,8 @@ export async function getTimetableById(id: string): Promise<{ data: Timetable | 
                 unscheduled_exams: data.unscheduled_exams,
                 conflicts: data.conflicts,
                 summary_report: data.summary_report,
-                createdAt: { // Manually convert Timestamp to a plain object
+                recommendations: data.recommendations,
+                createdAt: {
                     seconds: data.createdAt.seconds,
                     nanoseconds: data.createdAt.nanoseconds,
                 }

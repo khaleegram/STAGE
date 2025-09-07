@@ -38,6 +38,7 @@ export default function TimetablePage() {
             unscheduled_exams: data.unscheduled_exams,
             conflicts: data.conflicts,
             summary_report: data.summary_report,
+            recommendations: data.recommendations,
         });
         setTimetableName(data.name);
       }

@@ -27,7 +27,14 @@ export interface Timetable {
   };
   scheduled_exams: any[];
   unscheduled_exams: any[];
-  conflicts?: string;
+  conflicts?: { program: string; date: string; reason: string }[];
+  recommendations?: {
+    add_days?: number;
+    add_cbt_venues?: number;
+    add_written_venues?: number;
+    add_invigilators?: number;
+    other_suggestions?: string[];
+  },
   summary_report?: string;
 }
 

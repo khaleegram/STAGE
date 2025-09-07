@@ -20,7 +20,7 @@ import {
 } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { AlertTriangle, Download, Printer, FileWarning, CalendarCheck2, ListX, Save } from 'lucide-react';
+import { AlertTriangle, Download, Printer, FileWarning, CalendarCheck2, ListX, Save, Lightbulb, UserPlus, Building, CalendarPlus } from 'lucide-react';
 import type { GenerateExamTimetableOutput } from '@/ai/flows/generate-exam-timetable';
 import { Badge } from '../ui/badge';
 
@@ -31,6 +31,66 @@ type TimetableDisplayProps = {
   error: string | null;
   onSave: () => void;
 };
+
+function RecommendationsCard({ recommendations }: { recommendations: NonNullable<GenerateExamTimetableOutput['recommendations']> }) {
+    if (!recommendations || Object.keys(recommendations).length === 0) return null;
+
+    return (
+        <Card className="bg-blue-50 border-blue-200 dark:bg-blue-900/20 dark:border-blue-700">
+            <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-blue-800 dark:text-blue-300">
+                    <Lightbulb />
+                    AI Recommendations
+                </CardTitle>
+                <CardDescription>
+                    To resolve scheduling issues, the AI suggests the following actions.
+                </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4 text-sm">
+                 {recommendations.add_days && (
+                    <div className="flex items-center gap-3">
+                        <CalendarPlus className="h-5 w-5 text-blue-600" />
+                        <div>
+                            <span className="font-semibold">Add {recommendations.add_days} more day(s)</span> to the examination period.
+                        </div>
+                    </div>
+                )}
+                 {recommendations.add_written_venues && (
+                    <div className="flex items-center gap-3">
+                        <Building className="h-5 w-5 text-blue-600" />
+                        <div>
+                             <span className="font-semibold">Add {recommendations.add_written_venues} more "Written" type venue(s)</span>.
+                        </div>
+                    </div>
+                )}
+                 {recommendations.add_cbt_venues && (
+                    <div className="flex items-center gap-3">
+                        <Building className="h-5 w-5 text-blue-600" />
+                        <div>
+                            <span className="font-semibold">Add {recommendations.add_cbt_venues} more "CBT" type venue(s)</span>.
+                        </div>
+                    </div>
+                )}
+                {recommendations.add_invigilators && (
+                    <div className="flex items-center gap-3">
+                        <UserPlus className="h-5 w-5 text-blue-600" />
+                        <div>
+                             <span className="font-semibold">Recruit {recommendations.add_invigilators} more invigilator(s)</span>.
+                        </div>
+                    </div>
+                )}
+                {recommendations.other_suggestions && recommendations.other_suggestions.length > 0 && (
+                     <div className="space-y-1">
+                        <h4 className="font-semibold">Other Suggestions:</h4>
+                        <ul className="list-disc pl-5 text-muted-foreground">
+                            {recommendations.other_suggestions.map((s, i) => <li key={i}>{s}</li>)}
+                        </ul>
+                    </div>
+                )}
+            </CardContent>
+        </Card>
+    )
+}
 
 
 export function TimetableDisplay({ result, isLoading, error, onSave }: TimetableDisplayProps) {
@@ -104,19 +164,19 @@ export function TimetableDisplay({ result, isLoading, error, onSave }: Timetable
                     </CardHeader>
                     <CardContent>
                        {result.summary_report ? (
-                            <pre className="whitespace-pre-wrap font-sans text-sm bg-muted p-4 rounded-md">{result.summary_report}</pre>
+                            <div className="whitespace-pre-wrap font-sans text-sm bg-muted p-4 rounded-md">{result.summary_report}</div>
                         ) : (
                              <p className="text-sm text-muted-foreground">No summary report was provided.</p>
                         )}
                     </CardContent>
                 </Card>
-                <Card>
+                 <Card>
                     <CardHeader>
                         <CardTitle className="flex items-center gap-2"><ListX className="text-destructive"/>Unscheduled Exams</CardTitle>
                     </CardHeader>
                     <CardContent>
                         {result.unscheduled_exams && result.unscheduled_exams.length > 0 ? (
-                            <ul className="space-y-2 text-sm">
+                            <ul className="space-y-2 text-sm max-h-48 overflow-y-auto pr-2">
                                 {result.unscheduled_exams.map((exam, index) => (
                                     <li key={`${exam.course_code}-${index}`}>
                                         <span className="font-semibold">{exam.course_code}:</span> {exam.reason}
@@ -127,11 +187,13 @@ export function TimetableDisplay({ result, isLoading, error, onSave }: Timetable
                     </CardContent>
                 </Card>
             </div>
+            
+            {result.recommendations && <RecommendationsCard recommendations={result.recommendations} />}
 
             {result.conflicts && result.conflicts.length > 0 && (
               <Alert variant="destructive">
                 <AlertTriangle className="h-4 w-4" />
-                <AlertTitle>Scheduling Conflicts Permitted!</AlertTitle>
+                <AlertTitle>Scheduling Conflicts Were Permitted!</AlertTitle>
                 <AlertDescription>
                     <ul className="list-disc pl-5">
                     {result.conflicts.map((conflict, index) => (
