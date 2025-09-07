@@ -21,7 +21,6 @@ import {
     AnalyzedEntity
 } from '@/lib/types/ai-importer';
 import { v4 as uuidv4 } from 'uuid';
-import pdf from 'pdf-parse';
 
 
 /**
@@ -219,6 +218,7 @@ const analyzeAcademicDataFlow = ai.defineFlow(
 
         if (input.documentDataUri.startsWith('data:application/pdf')) {
              try {
+                const pdf = (await import('pdf-parse')).default;
                 const pdfData = await pdf(buffer);
                 plainText = pdfData.text;
              } catch (pdfError) {
@@ -279,3 +279,5 @@ const analyzeAcademicDataFlow = ai.defineFlow(
     }
   }
 );
+
+    
