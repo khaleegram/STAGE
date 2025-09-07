@@ -144,6 +144,24 @@ const generateExamTimetableFlow = ai.defineFlow(
   },
   async input => {
     const {output} = await prompt(input);
-    return output!;
+    if (!output) {
+      throw new Error('AI failed to produce a valid output.');
+    }
+
+    // Data Sanitization: Filter out any incomplete entries from the AI.
+    const validatedScheduledExams = output.scheduled_exams.filter(exam =>
+      exam.course_code &&
+      exam.date &&
+      exam.time &&
+      exam.venue_codes &&
+      Array.isArray(exam.venue_codes) &&
+      exam.invigilators &&
+      Array.isArray(exam.invigilators)
+    );
+
+    return {
+      ...output,
+      scheduled_exams: validatedScheduledExams,
+    };
   }
 );
