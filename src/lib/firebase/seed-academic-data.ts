@@ -1,4 +1,7 @@
 
+import { config } from 'dotenv';
+config();
+
 import { db } from '../firebase';
 import { collection, writeBatch, getDocs, query, where, addDoc } from 'firebase/firestore';
 
