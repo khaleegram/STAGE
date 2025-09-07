@@ -78,7 +78,7 @@ const GenerateExamTimetableOutputSchema = z.object({
     .string()
     .optional()
     .describe('A report of any scheduling conflicts or rule violations that were permitted to schedule all exams.'),
-  summary_report: z.string().describe('A natural language summary of the generation process, including key stats and decisions made.'),
+  summary_report: z.string().optional().describe('A natural language summary of the generation process, including key stats and decisions made.'),
 });
 export type GenerateExamTimetableOutput = z.infer<typeof GenerateExamTimetableOutputSchema>;
 

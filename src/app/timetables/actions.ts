@@ -12,7 +12,7 @@ const SaveTimetableInputSchema = z.object({
   scheduled_exams: z.array(z.any()), // Keeping these as 'any' for simplicity
   unscheduled_exams: z.array(z.any()),
   conflicts: z.string().optional(),
-  summary_report: z.string(),
+  summary_report: z.string().optional(),
 });
 
 type SaveTimetableInput = z.infer<typeof SaveTimetableInputSchema>;

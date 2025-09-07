@@ -28,7 +28,7 @@ export interface Timetable {
   scheduled_exams: any[];
   unscheduled_exams: any[];
   conflicts?: string;
-  summary_report: string;
+  summary_report?: string;
 }
 
 export interface College {
