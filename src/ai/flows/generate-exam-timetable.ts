@@ -128,9 +128,9 @@ const prompt = ai.definePrompt({
   **Output Requirements:**
 
   -   **scheduled_exams**: Populate this array with all the exams you were able to schedule according to the rules.
-  -   **unscheduled_exams**: If a course cannot be scheduled without violating a hard rule, add it to this list with a clear reason (e.g., "Insufficient venue capacity," "No available time slot without conflicts").
+  -   **unscheduled_exams**: You MUST ALWAYS provide this array. If a course cannot be scheduled without violating a hard rule, add it to this list with a clear reason (e.g., "Insufficient venue capacity"). If all courses are scheduled successfully, return an empty array \`[]\`.
   -   **conflicts**: Document any "soft" violations you had to make (e.g., allowing two exams for the same level on one day).
-  -   **summary_report**: Provide a brief, natural language summary of the results (e.g., "Successfully scheduled 45 out of 48 exams. 3 courses were unscheduled due to capacity constraints. 2 program-level conflicts were allowed to complete the schedule.").
+  -   **summary_report**: Provide a brief, natural language summary of the results. This summary MUST include the total number of courses provided in the input, the number of courses successfully scheduled, and the number of courses that were unscheduled. For example: "Successfully scheduled 45 out of 48 total courses. 3 courses were unscheduled due to capacity constraints."
 
   Generate the timetable now.
 `,
