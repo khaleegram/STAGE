@@ -14,7 +14,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
 import { CalendarIcon, Sparkles, Clock, AlertTriangle, PlusCircle, X, History, ChevronDown } from 'lucide-react';
-import { format, differenceInWeeks, eachDayOfInterval, getDay, parse } from 'date-fns';
+import { format, differenceInWeeks, eachDayOfInterval, getDay, parse, addDays } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { DateRange } from 'react-day-picker';
 import { compileAndStoreGenerationData, getGenerationSnapshots, getGenerationSnapshotById, GenerationData } from './actions';
@@ -153,7 +153,9 @@ function GenerationSetup({
     generationData,
     onDateChange,
     additionalConstraints,
-    setAdditionalConstraints
+    setAdditionalConstraints,
+    dateRange,
+    setDateRange
 }: { 
     onDataLoaded: (data: GenerationData | null) => void, 
     setIsLoading: (loading: boolean) => void,
@@ -161,12 +163,13 @@ function GenerationSetup({
     onDateChange: (range: DateRange | undefined) => void,
     additionalConstraints: string,
     setAdditionalConstraints: (value: string) => void
+    dateRange: DateRange | undefined,
+    setDateRange: (range: DateRange | undefined) => void
 }) {
   const [sessions, setSessions] = useState<AcademicSession[]>([]);
   const [semesters, setSemesters] = useState<Semester[]>([]);
   const [selectedSession, setSelectedSession] = useState('');
   const [selectedSemester, setSelectedSemester] = useState('');
-  const [dateRange, setDateRange] = useState<DateRange | undefined>();
   const [isCompiling, setIsCompiling] = useState(false);
   const [snapshotHistory, setSnapshotHistory] = useState<GenerationData[]>([]);
 
@@ -185,7 +188,7 @@ function GenerationSetup({
      if (data?.additionalConstraints) {
       setAdditionalConstraints(data.additionalConstraints);
     }
-  }, [onDataLoaded, onDateChange, setAdditionalConstraints]);
+  }, [onDataLoaded, onDateChange, setAdditionalConstraints, setDateRange]);
 
   // Fetch sessions
   useEffect(() => {
@@ -232,7 +235,7 @@ function GenerationSetup({
     };
 
     fetchExistingData();
-  }, [selectedSemester, selectedSession, handleSetData, setIsLoading, toast, onDateChange]);
+  }, [selectedSemester, selectedSession, handleSetData, setIsLoading, toast, onDateChange, setDateRange]);
 
   const handleDateSelect = (range: DateRange | undefined) => {
       setDateRange(range);
@@ -494,9 +497,11 @@ export default function GenerationPage() {
   const [additionalConstraints, setAdditionalConstraints] = useState('');
   const [showSaveDialog, setShowSaveDialog] = useState(false);
   const [timetableName, setTimetableName] = useState('');
+  const [dateRange, setDateRange] = useState<DateRange | undefined>();
   const { toast } = useToast();
 
   const handleDateChange = useCallback((range: DateRange | undefined) => {
+    setDateRange(range);
     if (range?.from && range.to) {
         setTimeSlots(generateAllTimeSlots(range));
     } else {
@@ -511,6 +516,19 @@ export default function GenerationPage() {
   const handleSetIsLoading = useCallback((loading: boolean) => {
       setIsLoading(loading);
   }, []);
+  
+  const handleApplyRecommendation = useCallback((type: 'add_days', value: number) => {
+    if (type === 'add_days' && dateRange?.to) {
+        const newEndDate = addDays(dateRange.to, value);
+        const newRange = { ...dateRange, to: newEndDate };
+        handleDateChange(newRange);
+        toast({
+            title: 'Recommendation Applied',
+            description: `${value} day(s) have been added to the examination period. Please re-compile and re-generate.`,
+        });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [dateRange, handleDateChange, toast]);
 
   const handleGenerateTimetable = async () => {
     if (!generationData) {
@@ -611,6 +629,8 @@ export default function GenerationPage() {
         onDateChange={handleDateChange}
         additionalConstraints={additionalConstraints}
         setAdditionalConstraints={setAdditionalConstraints}
+        dateRange={dateRange}
+        setDateRange={setDateRange}
       />
       
       <TimeSlotsDisplay dailySlots={timeSlots} isLoading={isLoading} setDailySlots={setTimeSlots}/>
@@ -625,7 +645,7 @@ export default function GenerationPage() {
             </div>
 
             { (isGenerating || timetableResult || generationError) &&
-                <TimetableDisplay result={timetableResult} isLoading={isGenerating} error={generationError} onSave={() => setShowSaveDialog(true)} />
+                <TimetableDisplay result={timetableResult} isLoading={isGenerating} error={generationError} onSave={() => setShowSaveDialog(true)} onApplyRecommendation={handleApplyRecommendation}/>
             }
 
             <DataTable

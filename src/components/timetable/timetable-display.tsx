@@ -30,9 +30,10 @@ type TimetableDisplayProps = {
   isLoading: boolean;
   error: string | null;
   onSave: () => void;
+  onApplyRecommendation: (type: 'add_days', value: number) => void;
 };
 
-function RecommendationsCard({ recommendations }: { recommendations: NonNullable<GenerateExamTimetableOutput['recommendations']> }) {
+function RecommendationsCard({ recommendations, onApply }: { recommendations: NonNullable<GenerateExamTimetableOutput['recommendations']>, onApply: TimetableDisplayProps['onApplyRecommendation'] }) {
     if (!recommendations || Object.keys(recommendations).length === 0) return null;
 
     return (
@@ -48,11 +49,14 @@ function RecommendationsCard({ recommendations }: { recommendations: NonNullable
             </CardHeader>
             <CardContent className="space-y-4 text-sm">
                  {recommendations.add_days && (
-                    <div className="flex items-center gap-3">
-                        <CalendarPlus className="h-5 w-5 text-blue-600" />
-                        <div>
-                            <span className="font-semibold">Add {recommendations.add_days} more day(s)</span> to the examination period.
+                    <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                            <CalendarPlus className="h-5 w-5 text-blue-600 flex-shrink-0" />
+                            <div>
+                                <span className="font-semibold">Add {recommendations.add_days} more day(s)</span> to the examination period.
+                            </div>
                         </div>
+                        <Button size="sm" variant="outline" onClick={() => onApply('add_days', recommendations.add_days || 0)}>Apply</Button>
                     </div>
                 )}
                  {recommendations.add_written_venues && (
@@ -93,7 +97,7 @@ function RecommendationsCard({ recommendations }: { recommendations: NonNullable
 }
 
 
-export function TimetableDisplay({ result, isLoading, error, onSave }: TimetableDisplayProps) {
+export function TimetableDisplay({ result, isLoading, error, onSave, onApplyRecommendation }: TimetableDisplayProps) {
   
   const handlePrint = () => {
     window.print();
@@ -188,7 +192,7 @@ export function TimetableDisplay({ result, isLoading, error, onSave }: Timetable
                 </Card>
             </div>
             
-            {result.recommendations && <RecommendationsCard recommendations={result.recommendations} />}
+            {result.recommendations && <RecommendationsCard recommendations={result.recommendations} onApply={onApplyRecommendation} />}
 
             {result.conflicts && result.conflicts.length > 0 && (
               <Alert variant="destructive">

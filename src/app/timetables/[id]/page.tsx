@@ -48,9 +48,13 @@ export default function TimetablePage() {
     fetchTimetable();
   }, [id, toast]);
   
-  // The onSave prop is not needed here as we are just viewing
   const handleSave = () => {
      toast({ title: 'Info', description: 'This timetable is already saved.' });
+  }
+  
+  // Dummy function as it is not applicable on this page
+  const handleApplyRecommendation = () => {
+    toast({ title: 'Info', description: 'To apply recommendations, please start a new generation process.' });
   }
 
   return (
@@ -66,7 +70,13 @@ export default function TimetablePage() {
             </Link>
         </Button>
       </div>
-      <TimetableDisplay result={timetableResult} isLoading={isLoading} error={error} onSave={handleSave} />
+      <TimetableDisplay 
+        result={timetableResult} 
+        isLoading={isLoading} 
+        error={error} 
+        onSave={handleSave}
+        onApplyRecommendation={handleApplyRecommendation}
+       />
     </div>
   );
 }
