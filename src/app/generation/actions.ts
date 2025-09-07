@@ -1,3 +1,4 @@
+
 'use server';
 
 import { db } from '@/lib/firebase';
@@ -95,6 +96,8 @@ export async function compileAndStoreGenerationData(
         const regularCoursesSnapshot = await getDocs(coursesQuery);
         for (const courseDoc of regularCoursesSnapshot.docs) {
             const courseData = courseDoc.data();
+            if (!courseData) continue;
+            
             const { createdAt, ...serializableData } = courseData;
             
             const { programName } = await getProgramAndLevelDetails(courseData.levelId);
@@ -111,6 +114,14 @@ export async function compileAndStoreGenerationData(
         const combinedCoursesSnapshot = await getDocs(combinedCoursesQuery);
         for (const ccDoc of combinedCoursesSnapshot.docs) {
             const ccData = ccDoc.data();
+            
+            // Safety check for orphaned combined courses
+            const baseCourseSnap = await getDoc(doc(db, 'courses', ccData.base_course_id));
+            if (!baseCourseSnap.exists()) {
+                console.warn(`Orphaned combined course found, skipping: Combined course ${ccDoc.id} points to non-existent base course ${ccData.base_course_id}`);
+                continue;
+            }
+
             const offeringsSnapshot = await getDocs(collection(ccDoc.ref, 'offerings'));
 
             const offeringPrograms: string[] = [];
@@ -123,15 +134,14 @@ export async function compileAndStoreGenerationData(
                 const existingCourse = coursesMap.get(ccData.base_course_id)!;
                 existingCourse.offeringPrograms = [...new Set([...existingCourse.offeringPrograms, ...offeringPrograms])];
             } else {
-                 const baseCourseSnap = await getDoc(doc(db, 'courses', ccData.base_course_id));
-                 if (baseCourseSnap.exists()) {
-                     const courseData = baseCourseSnap.data();
-                     const { createdAt, ...serializableData } = courseData;
-                     coursesMap.set(baseCourseSnap.id, {
-                         id: baseCourseSnap.id,
-                         ...serializableData,
-                         offeringPrograms: offeringPrograms
-                     } as Course & { offeringPrograms: string[] });
+                 const courseData = baseCourseSnap.data();
+                 if (courseData) {
+                    const { createdAt, ...serializableData } = courseData;
+                    coursesMap.set(baseCourseSnap.id, {
+                        id: baseCourseSnap.id,
+                        ...serializableData,
+                        offeringPrograms: offeringPrograms
+                    } as Course & { offeringPrograms: string[] });
                  }
             }
         }
