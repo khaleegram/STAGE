@@ -2,7 +2,7 @@
 import { config } from 'dotenv';
 config();
 
-import { db } from './firebase-admin';
+import { db } from '../firebase-admin';
 import { CollectionReference, WriteBatch } from 'firebase-admin/firestore';
 
 // Hardcoded data from the user's document
