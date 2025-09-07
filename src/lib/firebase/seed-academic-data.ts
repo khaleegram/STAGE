@@ -1,5 +1,5 @@
 
-import { db } from './firebase';
+import { db } from '../firebase';
 import { collection, writeBatch, getDocs, query, where, addDoc } from 'firebase/firestore';
 
 // Hardcoded data from the user's document
@@ -267,7 +267,7 @@ async function seedData() {
             console.log(`  Created Department: ${name}`);
             createdCount++;
 
-        } else if (trimmedLine.match(/\b(B\.Sc|B\.A|D\.Pt|B\.Rad|B\.N\.Sc|Bachelor of|B\.(Ed)|B\.A\.\(Ed\))\b/i)) {
+        } else if (trimmedLine.match(/\b(B\.Sc|B\.A|D\.Pt|B\.Rad|B\.N\.Sc|Bachelor of|B\.Sc\.\s\(Ed\)|B\.A\.\s\(Ed\))\b/i)) {
              if (!currentDepartmentId) {
                 console.error("Found a Program without a Department context. Skipping.");
                 continue;
@@ -342,4 +342,3 @@ async function main() {
 }
 
 main().catch(console.error);
-
