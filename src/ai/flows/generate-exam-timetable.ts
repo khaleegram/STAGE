@@ -103,7 +103,7 @@ interface ScheduledExamLocal {
   date: string;
   time: string;
   venue_codes: string[];
-  invigilators: string[]; // staff names
+  invigilator_ids: string[]; // staff IDs
 }
 interface UnscheduledLocal { 
   course_code: string;
@@ -139,13 +139,13 @@ function deterministicSchedule(input: GenerateExamTimetableInput) {
 
   const venueUsage = new Set<string>();
   const staffSchedule: Record<string, Record<string, Set<number>>> = {};
-  for (const s of staff) staffSchedule[s.name] = {};
+  for (const s of staff) staffSchedule[s.id] = {};
   const programDayMap: Record<string, Set<string>> = {};
 
   const venueUsageKey = (day: string, time: string, vid: string) => `${day}|${time}|${vid}`;
 
-  function staffTotalAssigned(staffName: string) {
-    const daysMap = staffSchedule[staffName] || {};
+  function staffTotalAssigned(staffId: string) {
+    const daysMap = staffSchedule[staffId] || {};
     let count = 0;
     for (const d in daysMap) count += daysMap[d].size;
     return count;
@@ -153,7 +153,7 @@ function deterministicSchedule(input: GenerateExamTimetableInput) {
 
   function findInvigilators(needed: number, day: string, slotIndex: number): StaffDet[] | null {
     const candidates = staff.filter(s => {
-      const daySched = staffSchedule[s.name]?.[day];
+      const daySched = staffSchedule[s.id]?.[day];
       if (!daySched) return true;
       if (daySched.has(slotIndex) || daySched.has(slotIndex - 1) || daySched.has(slotIndex + 1)) {
         return false;
@@ -162,7 +162,7 @@ function deterministicSchedule(input: GenerateExamTimetableInput) {
     });
 
     if (candidates.length < needed) return null;
-    candidates.sort((a, b) => staffTotalAssigned(a.name) - staffTotalAssigned(b.name));
+    candidates.sort((a, b) => staffTotalAssigned(a.id) - staffTotalAssigned(b.id));
     return candidates.slice(0, needed);
   }
 
@@ -217,9 +217,9 @@ function deterministicSchedule(input: GenerateExamTimetableInput) {
       venueUsage.add(venueUsageKey(day, slot.time, vid));
     }
     for (const s of invs) {
-      staffSchedule[s.name] = staffSchedule[s.name] || {};
-      staffSchedule[s.name][day] = staffSchedule[s.name][day] || new Set<number>();
-      staffSchedule[s.name][day].add(slotIndex);
+      staffSchedule[s.id] = staffSchedule[s.id] || {};
+      staffSchedule[s.id][day] = staffSchedule[s.id][day] || new Set<number>();
+      staffSchedule[s.id][day].add(slotIndex);
     }
     for (const p of course.offeringPrograms) {
       programDayMap[p] = programDayMap[p] || new Set<string>();
@@ -230,7 +230,7 @@ function deterministicSchedule(input: GenerateExamTimetableInput) {
       date: day,
       time: slot.time,
       venue_codes: venueIds.map(vid => venues.find(x => x.id === vid)!.code),
-      invigilators: invs.map(x => x.name)
+      invigilator_ids: invs.map(x => x.id)
     });
   }
 
@@ -238,7 +238,6 @@ function deterministicSchedule(input: GenerateExamTimetableInput) {
     const idx = scheduled.findIndex(s => s.course_code === course_code);
     if (idx === -1) return false;
     const rec = scheduled[idx];
-    const courseDef = courses.find(c => c.course_code === course_code)!;
     
     rec.venue_codes.forEach(code => {
       const venueObj = venues.find(v => v.code === code);
@@ -247,17 +246,20 @@ function deterministicSchedule(input: GenerateExamTimetableInput) {
 
     const slotIndex = days.find(d=>d.day === rec.date)?.slots.findIndex(s=>s.time === rec.time) ?? -1;
     if (slotIndex !== -1) {
-        rec.invigilators.forEach(invName => {
-            if (staffSchedule[invName]?.[rec.date]) {
-                staffSchedule[invName][rec.date].delete(slotIndex);
+        rec.invigilator_ids.forEach(invId => {
+            if (staffSchedule[invId]?.[rec.date]) {
+                staffSchedule[invId][rec.date].delete(slotIndex);
             }
         });
     }
 
-    courseDef.offeringPrograms.forEach(p => {
-        programDayMap[p]?.delete(rec.date);
-        if(programDayMap[p]?.size === 0) delete programDayMap[p];
-    });
+    const courseDef = courses.find(c => c.course_code === course_code);
+    if (courseDef) {
+      courseDef.offeringPrograms.forEach(p => {
+          programDayMap[p]?.delete(rec.date);
+          if(programDayMap[p]?.size === 0) delete programDayMap[p];
+      });
+    }
 
     scheduled.splice(idx, 1);
     return true;
@@ -317,14 +319,14 @@ function deterministicSchedule(input: GenerateExamTimetableInput) {
             removeScheduledExam(course.course_code); // backtrack
             const origSlotIndex = days.find(d => d.day === sRec.date)!.slots.findIndex(x => x.time === sRec.time);
             const origVenues = sRec.venue_codes.map(vc => venues.find(v => v.code === vc)!).filter(Boolean) as VenueDet[];
-            const origInvs = sRec.invigilators.map(name => staff.find(s => s.name === name)!).filter(Boolean) as StaffDet[];
+            const origInvs = sRec.invigilator_ids.map(id => staff.find(s => s.id === id)!).filter(Boolean) as StaffDet[];
             if (origSlotIndex !== -1) {
               placeCourse(sCourse, sRec.date, origSlotIndex, origVenues.map(v=>v.id), origInvs);
             }
           } else {
              const origSlotIndex = days.find(d => d.day === sRec.date)!.slots.findIndex(x => x.time === sRec.time);
              const origVenues = sRec.venue_codes.map(vc => venues.find(v => v.code === vc)!).filter(Boolean) as VenueDet[];
-             const origInvs = sRec.invigilators.map(name => staff.find(s => s.name === name)!).filter(Boolean) as StaffDet[];
+             const origInvs = sRec.invigilator_ids.map(id => staff.find(s => s.id === id)!).filter(Boolean) as StaffDet[];
              if (origSlotIndex !== -1) {
                 placeCourse(sCourse, sRec.date, origSlotIndex, origVenues.map(v=>v.id), origInvs);
              }
@@ -378,7 +380,7 @@ function deterministicSchedule(input: GenerateExamTimetableInput) {
     if (total_cbt_deficit > 0) recommendations.add_cbt_venues = Math.ceil(total_cbt_deficit / maxCbtCap);
     if (invigilator_deficit_est > 0) recommendations.add_invigilators = invigilator_deficit_est;
     
-    const slotsPerDay = days[0].slots.length;
+    const slotsPerDay = days.length > 0 ? days[0].slots.length : 1;
     const totalVenues = venues.length;
     const estExamsPerDay = slotsPerDay * totalVenues;
     if (estExamsPerDay > 0) {
@@ -398,7 +400,10 @@ function deterministicSchedule(input: GenerateExamTimetableInput) {
   }
   
   return {
-    scheduled_exams: scheduled,
+    scheduled_exams: scheduled.map(s => ({
+        ...s,
+        invigilators: s.invigilator_ids.map(id => staff.find(st => st.id === id)?.name || id)
+    })),
     unscheduled_exams: unscheduled.map(u => ({ course_code: u.course_code, reason: u.reason })),
     conflicts: conflicts.length ? conflicts.join('; ') : undefined,
     recommendations: Object.keys(recommendations).length ? recommendations : undefined,
@@ -459,3 +464,5 @@ const generateExamTimetableFlow = ai.defineFlow(
       };
   }
 );
+
+    
