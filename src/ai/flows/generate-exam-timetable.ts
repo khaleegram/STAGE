@@ -2,16 +2,15 @@
 'use server';
 
 /**
- * @fileOverview AI agent for generating an optimized exam timetable using a hybrid rule-based and AI approach.
+ * @fileOverview AI agent for generating an optimized exam timetable by calling a Python scheduling service.
  *
  * - generateExamTimetable - A function that generates an exam timetable.
  * - GenerateExamTimetableInput - The input type for the generateExamTimetable function.
  * - GenerateExamTimetableOutput - The return type for the generateExamTimetable function.
  */
 
-import {ai} from '@/ai/genkit';
-import {z} from 'genkit';
-import { deterministicSchedule } from '@/lib/scheduling-logic';
+import { ai } from '@/ai/genkit';
+import { z } from 'genkit';
 
 const CourseSchema = z.object({
   id: z.string(),
@@ -112,7 +111,24 @@ const generateExamTimetableFlow = ai.defineFlow(
   },
   async (input) => {
     try {
-        const result = deterministicSchedule(input);
+        // The URL for the Python scheduling service
+        const schedulerServiceUrl = 'http://127.0.0.1:5001/schedule';
+
+        const response = await fetch(schedulerServiceUrl, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(input),
+        });
+
+        if (!response.ok) {
+            const errorBody = await response.json();
+            console.error("[CRITICAL] Python scheduler service returned an error:", errorBody);
+            throw new Error(`The Python scheduling service failed with status ${response.status}: ${errorBody.error || 'Unknown error'}`);
+        }
+
+        const result: GenerateExamTimetableOutput = await response.json();
         
         const sanitizedScheduled = result.scheduled_exams?.filter(exam => 
           exam.course_code && exam.date && exam.time && exam.venue_codes && exam.invigilators
