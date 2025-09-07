@@ -120,7 +120,7 @@ function requiredInvigilatorsForWritten(student_count: number) {
 const CBT_INVIGILATORS = 6;
 
 // The main deterministic scheduler function.
-function deterministicSchedule(input: GenerateExamTimetableInput) {
+export function deterministicSchedule(input: GenerateExamTimetableInput) {
   const courses: CourseDet[] = input.courses;
   const venues: VenueDet[] = input.venues;
   const staff: StaffDet[] = input.staff;
