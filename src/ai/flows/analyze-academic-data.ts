@@ -218,6 +218,7 @@ const analyzeAcademicDataFlow = ai.defineFlow(
 
         if (input.documentDataUri.startsWith('data:application/pdf')) {
              try {
+                // Dynamically import pdf-parse ONLY when needed.
                 const pdf = (await import('pdf-parse')).default;
                 const pdfData = await pdf(buffer);
                 plainText = pdfData.text;
@@ -245,6 +246,7 @@ const analyzeAcademicDataFlow = ai.defineFlow(
         });
 
         if (!rawOutput || !rawOutput.entities) {
+            console.warn("AI returned no entities. Raw output:", JSON.stringify(rawOutput));
             throw new Error("AI failed to extract any entities from the document.");
         }
 

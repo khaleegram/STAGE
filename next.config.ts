@@ -1,3 +1,4 @@
+
 import type {NextConfig} from 'next';
 
 const nextConfig: NextConfig = {
@@ -25,8 +26,8 @@ const nextConfig: NextConfig = {
     ],
   },
   experimental: {
-    serverComponentsExternalPackages: ['pdf-parse'],
   },
+  serverExternalPackages: ['pdf-parse'],
   async headers() {
     return [
       {
@@ -43,3 +44,5 @@ const nextConfig: NextConfig = {
 };
 
 export default nextConfig;
+
+    
