@@ -1,11 +1,11 @@
 
-import { db } from './index';
-import { collection, writeBatch, getDocs, query, where } from 'firebase/firestore';
+import { db } from './firebase';
+import { collection, writeBatch, getDocs, query, where, addDoc } from 'firebase/firestore';
 
 // Hardcoded data from the user's document
 const data = `
 College of Computing
-Department of Computer and Info Tech
+Department of Computer and Information Technology
 B.Sc. Computer Science
 100 Level – 109
 200 Level – 171
@@ -24,7 +24,7 @@ B.Sc. Cyber Security
 100 Level – 77
 200 Level – 67
 College of Natural and Applied Sciences
-Department of Math and Statistics
+Department of Mathematics and Statistics
 B.Sc. Mathematics
 200 Level – 2
 300 Level – 5
@@ -178,7 +178,7 @@ B.Sc. (Ed) Accounting
 200 Level – 5
 300 Level – 4
 400 Level – 6
-B.Sc. Ed. Home Economics
+B.Sc. (Ed) Home Economics
 100 Level – 1
 200 Level – 4
 300 Level – 1
