@@ -81,70 +81,343 @@ const RecommendationsSchema = z.object({
 
 const GenerateExamTimetableOutputSchema = z.object({
   scheduled_exams: z.array(ScheduledExamSchema).describe('The list of successfully scheduled exams.'),
-  unscheduled_exams: z.array(UnscheduledExamSchema).describe('A list of exams that could not be scheduled and the reason why.'),
+  unscheduled_exams: z.array(UnscheduledExamSchema).optional().describe('A list of exams that could not be scheduled and the reason why.'),
   conflicts: z
     .string()
     .optional()
     .describe('A report of any scheduling conflicts or rule violations that were permitted to schedule all exams.'),
-  summary_report: z.string().describe('A natural language summary of the generation process, including key stats and decisions made.'),
+  summary_report: z.string().optional().describe('A natural language summary of the generation process, including key stats and decisions made.'),
   recommendations: RecommendationsSchema.optional().describe('Actionable recommendations if the timetable could not be fully generated.'),
 });
 export type GenerateExamTimetableOutput = z.infer<typeof GenerateExamTimetableOutputSchema>;
 
+// Deterministic Scheduler Types
+type CourseDet = GenerateExamTimetableInput['courses'][number];
+type VenueDet = GenerateExamTimetableInput['venues'][number];
+type StaffDet = GenerateExamTimetableInput['staff'][number];
+type DaySlotsDet = GenerateExamTimetableInput['timeSlots'][number];
+
+interface ScheduledExamLocal {
+  course_code: string;
+  date: string;
+  time: string;
+  venue_codes: string[];
+  invigilators: string[]; // staff names
+}
+interface UnscheduledLocal { 
+  course_code: string;
+  reason: string;
+  details?: Record<string, any>;
+}
+
+function requiredInvigilatorsForWritten(student_count: number) {
+  return Math.max(2, Math.floor(student_count / 40) + 1);
+}
+const CBT_INVIGILATORS = 6;
+
+// The main deterministic scheduler function.
+function deterministicSchedule(input: GenerateExamTimetableInput) {
+  const courses: CourseDet[] = input.courses;
+  const venues: VenueDet[] = input.venues;
+  const staff: StaffDet[] = input.staff;
+  const timeSlots: DaySlotsDet[] = input.timeSlots;
+
+  const writtenVenues = venues.filter(v => v.venue_type === 'Written').sort((a, b) => a.capacity - b.capacity);
+  const cbtVenues = venues.filter(v => v.venue_type === 'CBT').sort((a, b) => b.capacity - a.capacity);
+
+  const days = timeSlots.map(d => ({ day: d.day, slots: d.slots.map(s => ({ time: s.time, type: s.type })) }));
+  if (days.length === 0) {
+    return {
+      scheduled_exams: [],
+      unscheduled_exams: courses.map(c => ({ course_code: c.course_code, reason: 'No days/time slots provided' })),
+      conflicts: '',
+      summary_report: 'Scheduling failed: No examination days or time slots were provided in the input.',
+      recommendations: { other_suggestions: ['No timeSlots provided'] },
+    };
+  }
+
+  const venueUsage = new Set<string>();
+  const staffSchedule: Record<string, Record<string, Set<number>>> = {};
+  for (const s of staff) staffSchedule[s.name] = {};
+  const programDayMap: Record<string, Set<string>> = {};
+
+  const venueUsageKey = (day: string, time: string, vid: string) => `${day}|${time}|${vid}`;
+
+  function staffTotalAssigned(staffName: string) {
+    const daysMap = staffSchedule[staffName] || {};
+    let count = 0;
+    for (const d in daysMap) count += daysMap[d].size;
+    return count;
+  }
+
+  function findInvigilators(needed: number, day: string, slotIndex: number): StaffDet[] | null {
+    const candidates = staff.filter(s => {
+      const daySched = staffSchedule[s.name]?.[day];
+      if (!daySched) return true;
+      if (daySched.has(slotIndex) || daySched.has(slotIndex - 1) || daySched.has(slotIndex + 1)) {
+        return false;
+      }
+      return true;
+    });
+
+    if (candidates.length < needed) return null;
+    candidates.sort((a, b) => staffTotalAssigned(a.name) - staffTotalAssigned(b.name));
+    return candidates.slice(0, needed);
+  }
+
+  function packCBTVenuesForCourseAtSlot(course: CourseDet, day: string, time: string): VenueDet[] | null {
+    const free = cbtVenues.filter(v => !venueUsage.has(venueUsageKey(day, time, v.id)));
+    let sum = 0;
+    const chosen: VenueDet[] = [];
+    for (const v of free) {
+      chosen.push(v);
+      sum += v.capacity;
+      if (sum >= course.student_count) break;
+    }
+    if (sum < course.student_count) return null;
+    return chosen;
+  }
+
+  const scheduled: ScheduledExamLocal[] = [];
+  const unscheduled: UnscheduledLocal[] = [];
+  let conflicts: string[] = [];
+
+  const sortedCourses = [...courses].sort((a,b) => b.student_count - a.student_count);
+  const MAX_BACKTRACK_DEPTH = 2;
+
+  function canPlaceCourseAt(course: CourseDet, day: string, slotIndex: number, allowProgramCollision=false) {
+    const slot = days.find(d => d.day === day)!.slots[slotIndex];
+    if (!allowProgramCollision) {
+      for (const p of course.offeringPrograms) {
+        if (programDayMap[p] && programDayMap[p].has(day)) {
+          return { ok: false, reason: 'program_collision' };
+        }
+      }
+    }
+    if (course.exam_type === 'Written') {
+      const candidate = writtenVenues.find(v => v.capacity >= course.student_count && !venueUsage.has(venueUsageKey(day, slot.time, v.id)));
+      if (!candidate) return { ok: false, reason: 'no_written_venue' };
+      const invCount = requiredInvigilatorsForWritten(course.student_count);
+      const invs = findInvigilators(invCount, day, slotIndex);
+      if (!invs) return { ok: false, reason: 'lack_invigilators' };
+      return { ok: true, venueIds: [candidate.id], invs };
+    } else {
+      const chosen = packCBTVenuesForCourseAtSlot(course, day, slot.time);
+      if (!chosen) return { ok: false, reason: 'insufficient_cbt_capacity' };
+      const invs = findInvigilators(CBT_INVIGILATORS, day, slotIndex);
+      if (!invs) return { ok: false, reason: 'lack_invigilators' };
+      return { ok: true, venueIds: chosen.map(v => v.id), invs };
+    }
+  }
+
+  function placeCourse(course: CourseDet, day: string, slotIndex: number, venueIds: string[], invs: StaffDet[]) {
+    const slot = days.find(d => d.day === day)!.slots[slotIndex];
+    for (const vid of venueIds) {
+      venueUsage.add(venueUsageKey(day, slot.time, vid));
+    }
+    for (const s of invs) {
+      staffSchedule[s.name] = staffSchedule[s.name] || {};
+      staffSchedule[s.name][day] = staffSchedule[s.name][day] || new Set<number>();
+      staffSchedule[s.name][day].add(slotIndex);
+    }
+    for (const p of course.offeringPrograms) {
+      programDayMap[p] = programDayMap[p] || new Set<string>();
+      programDayMap[p].add(day);
+    }
+    scheduled.push({
+      course_code: course.course_code,
+      date: day,
+      time: slot.time,
+      venue_codes: venueIds.map(vid => venues.find(x => x.id === vid)!.code),
+      invigilators: invs.map(x => x.name)
+    });
+  }
+
+  function removeScheduledExam(course_code: string) {
+    const idx = scheduled.findIndex(s => s.course_code === course_code);
+    if (idx === -1) return false;
+    const rec = scheduled[idx];
+    const courseDef = courses.find(c => c.course_code === course_code)!;
+    
+    rec.venue_codes.forEach(code => {
+      const venueObj = venues.find(v => v.code === code);
+      if(venueObj) venueUsage.delete(venueUsageKey(rec.date, rec.time, venueObj.id));
+    });
+
+    rec.invigilators.forEach(invName => {
+        const slotIndex = days.find(d=>d.day === rec.date)!.slots.findIndex(s=>s.time === rec.time);
+        staffSchedule[invName]?.[rec.date]?.delete(slotIndex);
+    });
+
+    courseDef.offeringPrograms.forEach(p => {
+        programDayMap[p]?.delete(rec.date);
+        if(programDayMap[p]?.size === 0) delete programDayMap[p];
+    });
+
+    scheduled.splice(idx, 1);
+    return true;
+  }
+
+  function attemptPlaceWithBacktrack(course: CourseDet, depth: number = 0): boolean {
+    for (let d = 0; d < days.length; d++) {
+      const day = days[d].day;
+      for (let si = 0; si < days[d].slots.length; si++) {
+        const attempt = canPlaceCourseAt(course, day, si, false);
+        if (attempt.ok) {
+          placeCourse(course, day, si, attempt.venueIds!, attempt.invs!);
+          return true;
+        }
+      }
+    }
+
+    for (let d = 0; d < days.length; d++) {
+        const day = days[d].day;
+        for (let si = 0; si < days[d].slots.length; si++) {
+          const attempt = canPlaceCourseAt(course, day, si, true);
+          if (attempt.ok) {
+            placeCourse(course, day, si, attempt.venueIds!, attempt.invs!);
+            course.offeringPrograms.forEach(p => {
+                if (programDayMap[p] && programDayMap[p].has(day)) {
+                  const conflictMsg = `Program/level ${p} has >1 exam on ${day} (forced for ${course.course_code})`;
+                  if(!conflicts.includes(conflictMsg)) conflicts.push(conflictMsg);
+                }
+            });
+            return true;
+          }
+        }
+    }
+    
+    if (depth >= MAX_BACKTRACK_DEPTH) return false;
+
+    for (let d = 0; d < days.length; d++) {
+      const day = days[d].day;
+      for (let si = 0; si < days[d].slots.length; si++) {
+        const slotTime = days[d].slots[si].time;
+        const scheduledInSlot = scheduled.filter(s => s.date === day && s.time === slotTime);
+        const orderedCandidates = scheduledInSlot.slice().sort((a,b) => {
+          const ac = courses.find(c=>c.course_code===a.course_code)!.student_count;
+          const bc = courses.find(c=>c.course_code===b.course_code)!.student_count;
+          return ac - bc;
+        });
+
+        for (const sRec of orderedCandidates) {
+          const sCourse = courses.find(c => c.course_code === sRec.course_code)!;
+          removeScheduledExam(sCourse.course_code);
+          const attempt = canPlaceCourseAt(course, day, si, false);
+
+          if (attempt.ok) {
+            placeCourse(course, day, si, attempt.venueIds!, attempt.invs!);
+            if (attemptPlaceWithBacktrack(sCourse, depth + 1)) return true;
+            
+            removeScheduledExam(course.course_code); // backtrack
+            const origSlotIndex = days.find(d => d.day === sRec.date)!.slots.findIndex(x => x.time === sRec.time);
+            const origVenues = sRec.venue_codes.map(vc => venues.find(v => v.code === vc)!).filter(Boolean) as VenueDet[];
+            const origInvs = sRec.invigilators.map(name => staff.find(s => s.name === name)!).filter(Boolean) as StaffDet[];
+            placeCourse(sCourse, sRec.date, origSlotIndex, origVenues.map(v=>v.id), origInvs);
+          } else {
+             const origSlotIndex = days.find(d => d.day === sRec.date)!.slots.findIndex(x => x.time === sRec.time);
+             const origVenues = sRec.venue_codes.map(vc => venues.find(v => v.code === vc)!).filter(Boolean) as VenueDet[];
+             const origInvs = sRec.invigilators.map(name => staff.find(s => s.name === name)!).filter(Boolean) as StaffDet[];
+             placeCourse(sCourse, sRec.date, origSlotIndex, origVenues.map(v=>v.id), origInvs);
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  for (const course of sortedCourses) {
+    if (!attemptPlaceWithBacktrack(course)) {
+      const reasonsCount: Record<string, number> = {};
+      for (let d = 0; d < days.length; d++) {
+        const day = days[d].day;
+        for (let si = 0; si < days[d].slots.length; si++) {
+          const probe = canPlaceCourseAt(course, day, si, true);
+          if (!probe.ok) reasonsCount[probe.reason as string] = (reasonsCount[probe.reason as string] || 0) + 1;
+        }
+      }
+      const sortedReasons = Object.entries(reasonsCount).sort((a,b) => b[1]-a[1]);
+      const reason = sortedReasons.length ? sortedReasons[0][0] : 'unknown';
+      const humanReason = reason === 'no_written_venue' ? 'No single written venue with required capacity available at any slot'
+                      : reason === 'insufficient_cbt_capacity' ? 'Not enough total CBT capacity in any single slot'
+                      : reason === 'lack_invigilators' ? 'Insufficient invigilators available without violating fatigue constraints'
+                      : reason === 'program_collision' ? 'Would cause a same-day exam for same program/level (program collision)'
+                      : 'No available slot/venue/invigilator respecting constraints';
+      unscheduled.push({ course_code: course.course_code, reason: humanReason, details: { probeCounts: reasonsCount, student_count: course.student_count }});
+    }
+  }
+
+  const recommendations: any = {};
+  if (unscheduled.length > 0) {
+    let add_written = 0, total_cbt_deficit = 0, invigilator_deficit_est = 0;
+    const maxWrittenCap = writtenVenues.length ? Math.max(...writtenVenues.map(v => v.capacity)) : 0;
+    const maxCbtCap = cbtVenues.length ? Math.max(...cbtVenues.map(v => v.capacity)) : 250;
+    const totalCbtCapacityPerSlot = cbtVenues.reduce((s, v) => s + v.capacity, 0);
+
+    for (const u of unscheduled) {
+      const c = courses.find(x => x.course_code === u.course_code)!;
+      if (c.exam_type === 'Written') {
+        if (maxWrittenCap < c.student_count) add_written++;
+      } else {
+        if (totalCbtCapacityPerSlot < c.student_count) total_cbt_deficit += (c.student_count - totalCbtCapacityPerSlot);
+      }
+      const neededInvs = c.exam_type === 'CBT' ? CBT_INVIGILATORS : requiredInvigilatorsForWritten(c.student_count);
+      if (neededInvs > staff.length) invigilator_deficit_est = Math.max(invigilator_deficit_est, neededInvs - staff.length);
+    }
+
+    if (add_written > 0) recommendations.add_written_venues = add_written;
+    if (total_cbt_deficit > 0) recommendations.add_cbt_venues = Math.ceil(total_cbt_deficit / maxCbtCap);
+    if (invigilator_deficit_est > 0) recommendations.add_invigilators = invigilator_deficit_est;
+    
+    const slotsPerDay = days[0].slots.length;
+    const totalVenues = venues.length;
+    const estExamsPerDay = slotsPerDay * totalVenues;
+    if (estExamsPerDay > 0) {
+      const add_days = Math.ceil(unscheduled.length / estExamsPerDay);
+      if (add_days > 0) recommendations.add_days = add_days;
+    }
+
+    const pCount: Record<string, number> = {};
+    unscheduled.forEach(u => courses.find(c => c.course_code === u.course_code)!.offeringPrograms.forEach(p => pCount[p] = (pCount[p] || 0) + 1));
+    const topPrograms = Object.entries(pCount).sort((a,b)=>b[1]-a[1]).slice(0,3).map(x=>`${x[0]} (${x[1]} courses)`);
+    const otherSuggestions: string[] = [];
+    if (topPrograms.length) otherSuggestions.push(`Consider allowing up to 2 exams/day for: ${topPrograms.join(', ')}`);
+    if (recommendations.add_cbt_venues) otherSuggestions.push(`Add at least ${recommendations.add_cbt_venues} CBT venue(s).`);
+    if (recommendations.add_written_venues) otherSuggestions.push(`Add ${recommendations.add_written_venues} written venue(s).`);
+    if (recommendations.add_invigilators) otherSuggestions.push(`Recruit at least ${recommendations.add_invigilators} more invigilators.`);
+    if (otherSuggestions.length) recommendations.other_suggestions = otherSuggestions;
+  }
+  
+  return {
+    scheduled_exams: scheduled,
+    unscheduled_exams: unscheduled.map(u => ({ course_code: u.course_code, reason: u.reason })),
+    conflicts: conflicts.length ? conflicts.join('; ') : undefined,
+    recommendations: Object.keys(recommendations).length ? recommendations : undefined,
+  };
+}
+
 export async function generateExamTimetable(
   input: GenerateExamTimetableInput
 ): Promise<GenerateExamTimetableOutput> {
-  return generateExamTimetableFlow(input);
+  const schedulerResult = deterministicSchedule(input);
+  
+  const totalCourses = input.courses.length;
+  const scheduledCount = schedulerResult.scheduled_exams.length;
+  const unscheduledCount = schedulerResult.unscheduled_exams.length;
+
+  const summary_report = `
+Total courses provided: ${totalCourses}.
+Successfully scheduled: ${scheduledCount}.
+Unscheduled: ${unscheduledCount}.
+${unscheduledCount > 0 ? `Top reason for unscheduling: ${schedulerResult.unscheduled_exams[0].reason}.` : 'All courses were successfully scheduled.'}
+${schedulerResult.conflicts ? `Conflicts were reported: ${schedulerResult.conflicts}`: ''}
+  `.trim();
+
+  return {
+    ...schedulerResult,
+    summary_report
+  };
 }
-
-const prompt = ai.definePrompt({
-  name: 'generateExamTimetablePrompt',
-  input: {schema: GenerateExamTimetableInputSchema},
-  output: {schema: GenerateExamTimetableOutputSchema},
-  prompt: `You are an AI expert in generating optimized university exam timetables. Your task is to create a schedule based on the provided data and a strict set of rules. Your primary goal is to schedule ALL courses.
-
-  **Core Data:**
-  - Courses to Schedule: {{{json courses}}}
-  - Available Venues: {{{json venues}}}
-  - Available Staff for Invigilation: {{{json staff}}}
-  - Available Time Slots: {{{json timeSlots}}}
-  - Additional Admin Constraints: {{{additionalConstraints}}}
-
-  **MANDATORY CONSTRAINTS:**
-
-  1.  **Venue Usage**: A venue can be used multiple times per day, but only ONCE per time slot. A venue is uniquely identified by (date, time_slot).
-  2.  **Capacity Matching**:
-      - For **Written** exams, you MUST assign a single venue whose capacity is greater than or equal to the course's student count.
-      - For **CBT** exams, you can combine MULTIPLE CBT venues to meet the student count. The sum of the capacities of the assigned CBT venues must be greater than or equal to the student count.
-  3.  **Invigilator Allocation**:
-      - For **Written** exams, assign invigilators based on the formula: \`max(2, floor(student_count / 40) + 1)\`.
-      - For **CBT** exams, assign exactly 6 invigilators.
-      - You must select invigilators from the provided staff list.
-  4.  **One-Time Scheduling**: Each course must be scheduled exactly once.
-  5.  **Program/Level Collision**: AVOID scheduling more than one exam for the same program/level on the same day. If unavoidable, you may allow it but you MUST report it in the 'conflicts' output field.
-  6.  **Invigilator Fatigue**: An invigilator MUST NOT be scheduled for two consecutive (back-to-back) time slots on the same day. There must be at least one time slot gap between their duties.
-  7.  **Fairness**: Spread exams out evenly across the available days to avoid clustering for any single program/level.
-
-  **CRITICAL TASK: Analysis and Recommendations**
-
-  - **If you CANNOT schedule all exams**, do not just give up. Your most important task is to analyze the failure and provide actionable recommendations.
-  - **Identify the Bottlenecks**: Clearly state WHY the scheduling failed. Was it a lack of venues (specify CBT or Written), a shortage of invigilators, or not enough days/time slots?
-  - **Provide Concrete Recommendations**: Populate the 'recommendations' object with specific, numerical advice. For example:
-    - If you need more time, set 'recommendations.add_days' to the number of extra days required.
-    - If you ran out of CBT centers, set 'recommendations.add_cbt_venues'.
-    - If you need more staff, calculate and set 'recommendations.add_invigilators'.
-    - If a specific program is causing a bottleneck, suggest a compromise in 'recommendations.other_suggestions', like "Consider allowing 2 exams per day for 'B.Sc. Political Science' to fit all courses."
-
-  **Output Requirements:**
-
-  -   **scheduled_exams**: Populate this array with all the exams you were able to schedule.
-  -   **unscheduled_exams**: You MUST ALWAYS provide this array. If a course cannot be scheduled, add it to this list with a clear reason. If all courses are scheduled successfully, return an empty array \`[]\`.
-  -   **summary_report**: You MUST provide a summary. This summary MUST include the total number of courses provided in the input, the number successfully scheduled, and the number unscheduled.
-  -   **recommendations**: If and only if there are unscheduled exams, you MUST provide this object with actionable advice.
-
-  Generate the timetable now.
-`,
-});
 
 const generateExamTimetableFlow = ai.defineFlow(
   {
@@ -152,32 +425,7 @@ const generateExamTimetableFlow = ai.defineFlow(
     inputSchema: GenerateExamTimetableInputSchema,
     outputSchema: GenerateExamTimetableOutputSchema,
   },
-  async input => {
-    const {output} = await prompt(input);
-    if (!output) {
-      throw new Error('AI failed to produce a valid output.');
-    }
-
-    // Data Sanitization: Filter out any incomplete entries from the AI.
-    const validatedScheduledExams = output.scheduled_exams?.filter(exam =>
-      exam.course_code &&
-      exam.date &&
-      exam.time &&
-      exam.venue_codes &&
-      Array.isArray(exam.venue_codes) &&
-      exam.invigilators &&
-      Array.isArray(exam.invigilators)
-    ) || [];
-    
-    const validatedUnscheduledExams = output.unscheduled_exams?.filter(exam =>
-      exam.course_code && exam.reason
-    ) || [];
-
-
-    return {
-      ...output,
-      scheduled_exams: validatedScheduledExams,
-      unscheduled_exams: validatedUnscheduledExams,
-    };
+  async (input) => {
+      return await generateExamTimetable(input);
   }
 );
