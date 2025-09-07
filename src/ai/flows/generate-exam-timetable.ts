@@ -254,11 +254,12 @@ function deterministicSchedule(input: GenerateExamTimetableInput) {
     const rec = scheduled[idx];
     
     rec.venue_codes.forEach(code => {
-      const venueObj = venues.find(v => v.code === code);
+      // Find venue by code OR ID for robustness, as venue_codes might store IDs
+      const venueObj = venues.find(v => v.code === code || v.id === code);
       if(venueObj) {
         venueUsage.delete(venueUsageKey(rec.date, rec.time, venueObj.id));
       } else {
-        console.warn(`Could not find venue with code ${code} to free up.`);
+        console.warn(`Could not find venue with code/ID ${code} to free up.`);
       }
     });
 
