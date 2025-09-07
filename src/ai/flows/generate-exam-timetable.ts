@@ -246,9 +246,9 @@ function deterministicSchedule(input: GenerateExamTimetableInput) {
     });
 
     rec.invigilators.forEach(invName => {
-        if (staffSchedule[invName]) {
+        if (staffSchedule[invName]?.[rec.date]) {
             const slotIndex = days.find(d=>d.day === rec.date)!.slots.findIndex(s=>s.time === rec.time);
-            staffSchedule[invName]?.[rec.date]?.delete(slotIndex);
+            staffSchedule[invName][rec.date].delete(slotIndex);
         }
     });
 
