@@ -17,6 +17,7 @@ const RecommendationSchema = z.object({
 
 const ConflictSchema = z.object({
     program: z.string(),
+    course_code: z.string(),
     date: z.string(),
     reason: z.string(),
 });

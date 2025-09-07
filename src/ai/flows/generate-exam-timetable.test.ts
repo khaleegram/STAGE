@@ -1,7 +1,7 @@
 
 'use strict';
 
-import { deterministicSchedule } from './generate-exam-timetable';
+import { deterministicSchedule } from '@/lib/scheduling-logic';
 import type { GenerateExamTimetableInput } from './generate-exam-timetable';
 
 // Simple Assertion Helper
