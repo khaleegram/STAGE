@@ -143,11 +143,11 @@ const generateExamTimetableFlow = ai.defineFlow(
         const summary_report = `Total courses provided: ${totalCourses}. Successfully scheduled: ${scheduledCount}. Unscheduled: ${unscheduledCount}. ${unscheduledCount > 0 ? `Top reason for unscheduling: ${sanitizedUnscheduled[0]?.reason || 'multiple reasons'}.` : 'All courses were successfully scheduled.'} ${sanitizedConflicts.length ? `Conflicts were reported for ${sanitizedConflicts.length} program(s).`: ''}`.trim();
 
         return {
-          ...result,
           scheduled_exams: sanitizedScheduled,
           unscheduled_exams: sanitizedUnscheduled,
           conflicts: sanitizedConflicts,
           summary_report,
+          recommendations: result.recommendations
         };
     } catch (error) {
         console.error("[CRITICAL] Timetable generation flow failed:", error);

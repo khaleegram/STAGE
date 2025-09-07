@@ -181,7 +181,7 @@ test('An invigilator is not scheduled for more than 2 consecutive slots', () => 
 });
 
 
-test('Strict scheduling does not place two courses for the same program on the same day', () => {
+test('Strict scheduling does not place two courses for the same program-level on the same day', () => {
     const input: GenerateExamTimetableInput = {
         courses: [
             mockCourses.find(c => c.course_code === 'CS102')!, // CS 100L

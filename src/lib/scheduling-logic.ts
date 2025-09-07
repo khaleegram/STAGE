@@ -50,7 +50,7 @@ export function deterministicSchedule(input: GenerateExamTimetableInput): Genera
   const venueUsage = new Set<string>();
   const staffSchedule: Record<string, Record<string, Set<number>>> = {};
   for (const s of staff) staffSchedule[s.id] = {};
-  const programDayMap: Record<string, Set<string>> = {};
+  const programLevelDayMap: Record<string, Set<string>> = {};
 
   const venueUsageKey = (day: string, time: string, vid: string) => `${day}|${time}|${vid}`;
 
@@ -64,7 +64,7 @@ export function deterministicSchedule(input: GenerateExamTimetableInput): Genera
   function findInvigilators(needed: number, day: string, slotIndex: number): StaffDet[] | null {
     const candidates = staff.filter(s => {
       const daySched = staffSchedule[s.id]?.[day];
-      if (!daySched) return true; // Not scheduled at all on this day, so available
+      if (!daySched) return true; 
 
       // 1. Check if busy in this exact slot
       if (daySched.has(slotIndex)) {
@@ -121,7 +121,7 @@ export function deterministicSchedule(input: GenerateExamTimetableInput): Genera
     
     if (!allowProgramCollision) {
       for (const p of course.offeringPrograms) {
-        if (programDayMap[p] && programDayMap[p].has(day)) {
+        if (programLevelDayMap[p] && programLevelDayMap[p].has(day)) {
           return { ok: false, reason: 'program_collision' };
         }
       }
@@ -157,8 +157,8 @@ export function deterministicSchedule(input: GenerateExamTimetableInput): Genera
       staffSchedule[s.id][day].add(slotIndex);
     }
     for (const p of course.offeringPrograms) {
-      programDayMap[p] = programDayMap[p] || new Set<string>();
-      programDayMap[p].add(day);
+      programLevelDayMap[p] = programLevelDayMap[p] || new Set<string>();
+      programLevelDayMap[p].add(day);
     }
     scheduled.push({
       course_code: course.course_code,
@@ -202,9 +202,8 @@ export function deterministicSchedule(input: GenerateExamTimetableInput): Genera
         for (let si = 0; si < days[d].slots.length; si++) {
             const attempt = canPlaceCourseAt(course, day, si, true);
             if (attempt.ok && attempt.venueIds && attempt.invs) {
-                // Check for conflicts before placing
                 course.offeringPrograms.forEach(p => {
-                    if (programDayMap[p]?.has(day)) {
+                    if (programLevelDayMap[p]?.has(day)) {
                        const conflictMsg = `Program/level ${p} has >1 exam on ${day} (forced for ${course.course_code})`;
                        conflicts.push({ program: p, date: day, reason: conflictMsg, course_code: course.course_code });
                     }
