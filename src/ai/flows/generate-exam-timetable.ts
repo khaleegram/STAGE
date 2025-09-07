@@ -318,16 +318,16 @@ function deterministicSchedule(input: GenerateExamTimetableInput) {
             
             removeScheduledExam(course.course_code); // backtrack
             const origSlotIndex = days.find(d => d.day === sRec.date)!.slots.findIndex(x => x.time === sRec.time);
-            const origVenues = sRec.venue_codes.map(vc => venues.find(v => v.code === vc)!).filter(Boolean) as VenueDet[];
+            const origVenues = sRec.venue_codes.map(vc => venues.find(v => v.code === vc || v.id === vc)!).filter(Boolean) as VenueDet[];
             const origInvs = sRec.invigilator_ids.map(id => staff.find(s => s.id === id)!).filter(Boolean) as StaffDet[];
-            if (origSlotIndex !== -1) {
+            if (origSlotIndex !== -1 && origVenues.length > 0 && origInvs.length > 0) {
               placeCourse(sCourse, sRec.date, origSlotIndex, origVenues.map(v=>v.id), origInvs);
             }
           } else {
              const origSlotIndex = days.find(d => d.day === sRec.date)!.slots.findIndex(x => x.time === sRec.time);
-             const origVenues = sRec.venue_codes.map(vc => venues.find(v => v.code === vc)!).filter(Boolean) as VenueDet[];
+             const origVenues = sRec.venue_codes.map(vc => venues.find(v => v.code === vc || v.id === vc)!).filter(Boolean) as VenueDet[];
              const origInvs = sRec.invigilator_ids.map(id => staff.find(s => s.id === id)!).filter(Boolean) as StaffDet[];
-             if (origSlotIndex !== -1) {
+             if (origSlotIndex !== -1 && origVenues.length > 0 && origInvs.length > 0) {
                 placeCourse(sCourse, sRec.date, origSlotIndex, origVenues.map(v=>v.id), origInvs);
              }
           }
@@ -413,24 +413,32 @@ function deterministicSchedule(input: GenerateExamTimetableInput) {
 export async function generateExamTimetable(
   input: GenerateExamTimetableInput
 ): Promise<GenerateExamTimetableOutput> {
-  const schedulerResult = deterministicSchedule(input);
-  
-  const totalCourses = input.courses.length;
-  const scheduledCount = schedulerResult.scheduled_exams.length;
-  const unscheduledCount = schedulerResult.unscheduled_exams.length;
+  try {
+    const schedulerResult = deterministicSchedule(input);
+    
+    const totalCourses = input.courses.length;
+    const scheduledCount = schedulerResult.scheduled_exams.length;
+    const unscheduledCount = schedulerResult.unscheduled_exams.length;
 
-  const summary_report = `
-Total courses provided: ${totalCourses}.
-Successfully scheduled: ${scheduledCount}.
-Unscheduled: ${unscheduledCount}.
-${unscheduledCount > 0 ? `Top reason for unscheduling: ${schedulerResult.unscheduled_exams[0].reason}.` : 'All courses were successfully scheduled.'}
-${schedulerResult.conflicts ? `Conflicts were reported: ${schedulerResult.conflicts}`: ''}
-  `.trim();
+    const summary_report = `
+  Total courses provided: ${totalCourses}.
+  Successfully scheduled: ${scheduledCount}.
+  Unscheduled: ${unscheduledCount}.
+  ${unscheduledCount > 0 ? `Top reason for unscheduling: ${schedulerResult.unscheduled_exams[0].reason}.` : 'All courses were successfully scheduled.'}
+  ${schedulerResult.conflicts ? `Conflicts were reported: ${schedulerResult.conflicts}`: ''}
+    `.trim();
 
-  return {
-    ...schedulerResult,
-    summary_report
-  };
+    return {
+      ...schedulerResult,
+      summary_report
+    };
+  } catch (error) {
+      console.error("[CRITICAL] Deterministic scheduler crashed:", error);
+      if (error instanceof Error) {
+        throw new Error(`The scheduling algorithm failed unexpectedly: ${error.message}. Please check the server logs for details.`);
+      }
+      throw new Error("An unknown error occurred in the deterministic scheduler.");
+  }
 }
 
 const generateExamTimetableFlow = ai.defineFlow(
@@ -440,28 +448,37 @@ const generateExamTimetableFlow = ai.defineFlow(
     outputSchema: GenerateExamTimetableOutputSchema,
   },
   async (input) => {
-      const result = await deterministicSchedule(input);
-      // Data sanitization step
-      const sanitizedScheduled = result.scheduled_exams.filter(exam => 
-        exam.course_code && exam.date && exam.time && exam.venue_codes && exam.invigilators
-      );
-      const sanitizedUnscheduled = result.unscheduled_exams?.filter(exam =>
-        exam.course_code && exam.reason
-      ) || [];
+    try {
+        const result = await deterministicSchedule(input);
+        
+        // Data sanitization step
+        const sanitizedScheduled = result.scheduled_exams.filter(exam => 
+          exam.course_code && exam.date && exam.time && exam.venue_codes && exam.invigilators
+        );
+        const sanitizedUnscheduled = result.unscheduled_exams?.filter(exam =>
+          exam.course_code && exam.reason
+        ) || [];
 
-      const totalCourses = input.courses.length;
-      const scheduledCount = sanitizedScheduled.length;
-      const unscheduledCount = sanitizedUnscheduled.length;
+        const totalCourses = input.courses.length;
+        const scheduledCount = sanitizedScheduled.length;
+        const unscheduledCount = sanitizedUnscheduled.length;
 
-      const summary_report = `Total courses provided: ${totalCourses}. Successfully scheduled: ${scheduledCount}. Unscheduled: ${unscheduledCount}. ${unscheduledCount > 0 ? `Top reason for unscheduling: ${sanitizedUnscheduled[0].reason}.` : 'All courses were successfully scheduled.'} ${result.conflicts ? `Conflicts were reported: ${result.conflicts}`: ''}`.trim();
+        const summary_report = `Total courses provided: ${totalCourses}. Successfully scheduled: ${scheduledCount}. Unscheduled: ${unscheduledCount}. ${unscheduledCount > 0 ? `Top reason for unscheduling: ${sanitizedUnscheduled[0].reason}.` : 'All courses were successfully scheduled.'} ${result.conflicts ? `Conflicts were reported: ${result.conflicts}`: ''}`.trim();
 
 
-      return {
-        ...result,
-        scheduled_exams: sanitizedScheduled,
-        unscheduled_exams: sanitizedUnscheduled,
-        summary_report,
-      };
+        return {
+          ...result,
+          scheduled_exams: sanitizedScheduled,
+          unscheduled_exams: sanitizedUnscheduled,
+          summary_report,
+        };
+    } catch (error) {
+        console.error("[CRITICAL] Timetable generation flow failed:", error);
+         if (error instanceof Error) {
+            throw new Error(`The scheduling flow failed unexpectedly: ${error.message}. Please check the server logs for details.`);
+        }
+        throw new Error("An unknown error occurred during the timetable generation flow.");
+    }
   }
 );
 
