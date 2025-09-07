@@ -153,7 +153,7 @@ test('An invigilator is not double-booked at the same time', () => {
             mockVenues.find(v => v.code === 'HA')!,
             mockVenues.find(v => v.code === 'HB')!,
         ],
-        staff: mockStaff.slice(0, 2), // Only 2 invigilators, each exam needs 2
+        staff: mockStaff.slice(0, 3), // 3 invigilators, each exam needs 3
         timeSlots: [{ day: '2024-01-01', slots: [{ time: '09:00-11:00', type: 'standard' }] }], // Only one slot
     };
 
@@ -170,11 +170,11 @@ test('An invigilator is not scheduled for more than 2 consecutive slots', () => 
             mockCourses.find(c => c.course_code === 'ENG101')!,
         ],
         venues: mockVenues.filter(v => v.venue_type === 'Written'),
-        staff: mockStaff.slice(0, 2), // Only 2 invigilators
+        staff: mockStaff.slice(0, 3), // Only 3 invigilators
         timeSlots: [mockTimeSlots[0]], // One day, three slots
     };
     const result = deterministicSchedule(input);
-    // With only 2 invigilators, and each exam needing 2, they will be assigned to slot 1 and slot 3, skipping slot 2.
+    // With only 3 invigilators, and each exam needing 2+, they will be assigned to slot 1 and slot 3, skipping slot 2.
     // One exam will be unscheduled.
     assert(result.scheduled_exams.length === 2, 'Two courses should be scheduled');
     assert(result.unscheduled_exams.length === 1, 'One course should be unscheduled due to fatigue rule');

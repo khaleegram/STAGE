@@ -75,8 +75,8 @@ export function deterministicSchedule(input: GenerateExamTimetableInput): Genera
       // This checks if adding the current slot would create a 3-slot block.
       const wouldBeThreeConsecutive = 
           (daySched.has(slotIndex - 1) && daySched.has(slotIndex - 2)) || // [x, x, _]
-          (daySched.has(slotIndex - 1) && daySched.has(slotIndex + 1)) || // [x, _, x]
-          (daySched.has(slotIndex + 1) && daySched.has(slotIndex + 2));   // [_, x, x]
+          (daySched.has(slotIndex + 1) && daySched.has(slotIndex + 2)) ||   // [_, x, x]
+          (daySched.has(slotIndex - 1) && daySched.has(slotIndex + 1)); // [x, _, x]
 
       if (wouldBeThreeConsecutive) {
         return false;
