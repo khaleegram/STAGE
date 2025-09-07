@@ -145,17 +145,32 @@ function detectLineType(line: string) {
 // Preprocessing Step 3: Rebuild a structured text block
 function buildStructuredText(lines: string[]) {
     let structuredText = '';
+    let currentCollege = '';
+    let currentDept = '';
+    let currentProgram = '';
 
     for (const line of lines) {
         const type = detectLineType(line);
-        const indentation = ' '.repeat(
-            type === 'Department' ? 2 :
-            type === 'Program' ? 4 :
-            type === 'Level' ? 6 : 0
-        );
-
-        if (type !== 'Other') {
-             structuredText += `${indentation}${type.toUpperCase()}: ${line}\n`;
+        
+        switch(type) {
+            case 'College':
+                currentCollege = line;
+                structuredText += `${currentCollege}\n`;
+                break;
+            case 'Department':
+                currentDept = line;
+                structuredText += `  ${currentDept}\n`;
+                break;
+            case 'Program':
+                currentProgram = line;
+                structuredText += `    ${currentProgram}\n`;
+                break;
+            case 'Level':
+                 structuredText += `      ${line}\n`;
+                 break;
+            default:
+                // We can decide to ignore 'Other' lines for a cleaner input to the AI
+                break;
         }
     }
     return structuredText;
@@ -173,7 +188,9 @@ const entityExtractionPrompt = ai.definePrompt({
   prompt: `You are an expert AI data analyst specializing in academic records for a university. Your task is to analyze the provided STRUCTURED TEXT and extract all academic entities into a flat list, in the exact order they appear.
 
 **STRUCTURED DOCUMENT TEXT FOR ANALYSIS:**
+\`\`\`
 {{{text}}}
+\`\`\`
 
 {{#if instructions}}
 **USER-PROVIDED INSTRUCTIONS:**
@@ -183,13 +200,13 @@ Pay close attention to these instructions and prioritize them in your analysis:
 
 **YOUR TASK:**
 
-1.  **Analyze the Structured Text:** The text has been pre-processed to label each line.
-2.  **Identify Entities:** Based on the labels (COLLEGE, DEPARTMENT, PROGRAM, LEVEL), detect every academic entity.
+1.  **Analyze the Structured Text:** The text has been pre-processed to roughly identify different academic entities.
+2.  **Identify Entities:** Based on the text, detect every academic entity (College, Department, Program, Level).
 3.  **Extract Properties:** For each entity, extract all available properties.
-    *   The \`name\` is the primary identifier (the text after the label).
-    *   For **Colleges**, ensure the \`name\` is in ALL CAPS.
-    *   For **Levels**, parse the student count. For a line like "LEVEL: 100 Level – 109", the \`name\` is "100 Level" and the \`properties.students_count\` is \`109\`. If a level has no students listed, do not include the property.
-4.  **Do NOT generate IDs or parentIds**. Simply return the flat list of entities as you find them.
+    *   The \`name\` is the primary identifier.
+    *   For a line like "100 Level – 109", the entity type is "Level", the \`name\` is "100 Level", and you must extract \`properties.students_count\` as the number \`109\`.
+    *   If a level has no students listed (e.g., "B.Sc. Statistics"), do not include the \`students_count\` property.
+4.  **Do NOT generate IDs or parentIds**. Simply return the flat list of entities as you find them in the provided text.
 
 **VERY IMPORTANT - OUTPUT FORMAT:**
 Your final output MUST be a single JSON object containing only the "entities" array. Follow this template EXACTLY.
@@ -198,12 +215,17 @@ Your final output MUST be a single JSON object containing only the "entities" ar
   "entities": [
     {
       "type": "College",
-      "name": "COLLEGE OF COMPUTING",
+      "name": "College of Computing",
       "properties": {}
     },
     {
       "type": "Department",
       "name": "Department of Computer and Info Tech",
+      "properties": {}
+    },
+    {
+      "type": "Program",
+      "name": "B.Sc. Computer Science",
       "properties": {}
     },
     {
@@ -221,14 +243,14 @@ Your final output MUST be a single JSON object containing only the "entities" ar
 
 const summaryPrompt = ai.definePrompt({
     name: 'summarizeAcademicDataPrompt',
-    input: { schema: z.object({ data: z.array(AnalyzedEntitySchema) }) },
-    prompt: `Based on this extracted JSON data of academic entities, write a brief, one or two-sentence high-level summary of what was found. Mention the primary types of entities discovered (e.g., Colleges, Programs, Courses) and the total count.
+    input: { schema: z.object({ text: z.string() }) },
+    prompt: `Based on the following text extracted from a document, write a brief, one or two-sentence high-level summary of what was found. Mention the primary types of entities you see (e.g., Colleges, Programs, student counts).
 
-    **Extracted Data:**
-    {{{json data}}}
+    **Extracted Text:**
+    {{{text}}}
     
     **Example Summary:**
-    "The document analysis extracted 5 colleges, 22 departments, and 150 courses, outlining a comprehensive academic structure."
+    "The document analysis extracted several colleges, departments, and programs, along with student enrollment figures for each academic level."
 
     **Your Summary:**
     `
@@ -282,7 +304,7 @@ const analyzeAcademicDataFlow = ai.defineFlow(
             console.warn("AI returned no entities from the parsing stage. Raw output:", JSON.stringify(rawOutput));
              return {
                 entities: [],
-                summary: 'The AI could not identify any academic entities in the document. Please check the document format or try providing more specific instructions.'
+                summary: 'The AI could not identify any structured academic data in the document. Please check the document or try providing more specific instructions.'
             };
         }
 
@@ -290,12 +312,18 @@ const analyzeAcademicDataFlow = ai.defineFlow(
         const linkedEntities = linkAndSanitizeEntities(rawOutput.entities);
         
         let summaryText = `Successfully extracted ${linkedEntities.length} entities.`;
-        try {
-            const result = await summaryPrompt({ data: linkedEntities });
-            summaryText = result.text!;
-        } catch (summaryError) {
-            console.warn("Could not generate AI summary, using default. Error:", summaryError);
+        // Generate summary from the original text for more context.
+        if (plainText) {
+            try {
+                const result = await summaryPrompt({ text: plainText.substring(0, 2000) }); // Limit summary text length
+                summaryText = result.text!;
+            } catch (summaryError) {
+                console.warn("Could not generate AI summary, using default. Error:", summaryError);
+            }
+        } else if (linkedEntities.length === 0) {
+            summaryText = "No academic entities were found in the provided data."
         }
+
 
         return {
             entities: linkedEntities,
