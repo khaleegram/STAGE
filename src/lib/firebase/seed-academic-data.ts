@@ -303,7 +303,7 @@ const staffData = [
   { name: 'Usman Zakari Ibrahim', college: 'HUM', department: 'English', phone: '08032602050' },
   { name: 'Dr. Muhammad Abbas Usman', college: 'HUM', department: 'Islamic Studies', phone: '07037417785' },
   { name: 'Dr. Muhammad Habib Abubakar', college: 'HUM', department: 'Islamic Studies', phone: '07058237576' },
-  { name 'Mal. Nasiru Abdurrahman', college: 'HUM', department: 'Islamic Studies', phone: '08060771095' },
+  { name: 'Mal. Nasiru Abdurrahman', college: 'HUM', department: 'Islamic Studies', phone: '08060771095' },
   { name: 'DR. AMINU ISMAIL ABDULKADIR', college: 'HUM', department: 'Islamic Studies', phone: '08146174746' },
   { name: 'Mal. Umar Muhammad', college: 'HUM', department: 'Islamic Studies', phone: '08165184033' },
   { name: 'Faida Salihu', college: 'SMS', department: 'LIS', phone: '08037520441' },
@@ -323,7 +323,7 @@ const staffData = [
   { name: 'Murtala Adamu', college: 'SMS', department: 'Political Science', phone: '07069588266' },
   { name: 'Abdulwahab Kaura', college: 'SMS', department: 'Political Science', phone: '08167074546' },
   { name: 'Haruna Adamu Abdullahi', college: 'SMS', department: 'Political Science', phone: '07037084792' },
-  { name 'Nasiru Mansur', college: 'SMS', department: 'Political Science', phone: '08067913300' },
+  { name: 'Nasiru Mansur', college: 'SMS', department: 'Political Science', phone: '08067913300' },
   { name: 'Abdurrashid Dalha', college: 'SMS', department: 'Political Science', phone: '08062598878' },
   { name: 'Adamu Haruna Alleiro', college: 'SMS', department: 'Political Science', phone: '08130909050' },
   { name: 'Tukur Bello', college: 'SMS', department: 'Political Science', phone: '08069554662' },
@@ -369,13 +369,10 @@ const createFallbackCode = (name: string) => {
         .slice(0, 5) || 'N/A';
 }
 
-async function clearCollection(collectionName: string) {
-    console.log(`Clearing ${collectionName} collection...`);
-    const collectionRef = db.collection(collectionName);
+async function clearCollection(collectionRef: CollectionReference) {
     const snapshot = await collectionRef.limit(500).get();
     
     if (snapshot.empty) {
-        console.log(`${collectionName} is already empty.`);
         return;
     }
 
@@ -394,21 +391,19 @@ async function clearCollection(collectionName: string) {
       await batch.commit();
     }
 
-    console.log(`${collectionName} collection cleared.`);
-
     // Recurse if there are more documents to delete
     if (snapshot.size === 500) {
-        await clearCollection(collectionName);
+        await clearCollection(collectionRef);
     }
 }
 
-async function clearSubcollections(collectionName: string, subCollectionName: string) {
+async function clearAllSubcollections(collectionName: string, subCollectionName: string) {
     console.log(`Clearing ${subCollectionName} subcollections from ${collectionName}...`);
     const parentCollectionRef = db.collection(collectionName);
     const parentSnapshot = await parentCollectionRef.get();
 
     for (const parentDoc of parentSnapshot.docs) {
-        await clearCollection(`${collectionName}/${parentDoc.id}/${subCollectionName}`);
+        await clearCollection(parentDoc.ref.collection(subCollectionName));
     }
     console.log(`${subCollectionName} subcollections cleared.`);
 }
@@ -581,48 +576,37 @@ async function seedStaff() {
     const collegesSnap = await db.collection('colleges').get();
     const deptsSnap = await db.collection('departments').get();
 
-    const collegeMap = new Map(collegesSnap.docs.map(doc => [doc.data().code, doc.id]));
-    const deptMap = new Map(deptsSnap.docs.map(doc => [doc.data().name, {id: doc.id, collegeId: doc.data().collegeId}]));
-
     const collegeNameToId = new Map(collegesSnap.docs.map(doc => [doc.data().name.toLowerCase(), doc.id]));
-    const collegeCodeToName = new Map<string, string>();
-    collegeNameToId.forEach((id, name) => {
-        const code = createFallbackCode(name.toUpperCase());
-        collegeCodeToName.set(code, name);
-    })
-
     const deptNameToInfo = new Map(deptsSnap.docs.map(doc => {
         const data = doc.data();
         return [data.name.toLowerCase(), { id: doc.id, collegeId: data.collegeId }];
     }));
 
-
     const collegeCodeMapping: { [key: string]: string } = {
-        'SMS': 'COLLEGE OF SOCIAL AND MANAGEMENT SCIENCES',
-        'HUM': 'COLLEGE OF HUMANITIES',
-        'NAS': 'COLLEGE OF NATURAL AND APPLIED SCIENCES',
-        'CIS': 'COLLEGE OF COMPUTING',
-        'EDU': 'COLLEGE OF EDUCATION',
-        // Add other mappings if they exist in the data
+        'sms': 'college of social and management sciences',
+        'hum': 'college of humanities',
+        'nas': 'college of natural and applied sciences',
+        'cis': 'college of computing',
+        'edu': 'college of education',
     };
 
     const departmentNameMapping: { [key: string]: string } = {
-        'LIS': 'Library and Information Sciences',
-        'Computing and Info Science': 'Computer and Information Technology',
-        'SLT': 'Science Laboratory Technology',
-        'Science & Vocational Edu.': 'Education Sciences',
-        'Mathematics & Statistic': 'Mathematics and Statistics'
+        'lis': 'library and information sciences',
+        'computing and info science': 'computer and information technology',
+        'slt': 'science laboratory technology',
+        'science & vocational edu.': 'education sciences',
+        'mathematics & statistic': 'mathematics and statistics',
+        'biological sciences': 'biology'
     };
 
-
+    let seededCount = 0;
     for (const staff of staffData) {
         const staffRef = db.collection('staffs').doc();
-        const collegeName = collegeCodeMapping[staff.college] || staff.college;
+        const collegeName = collegeCodeMapping[staff.college.toLowerCase()] || staff.college;
         const collegeId = collegeNameToId.get(collegeName.toLowerCase());
         
-        let departmentName = departmentNameMapping[staff.department] || staff.department;
+        let departmentName = departmentNameMapping[staff.department.toLowerCase()] || staff.department;
         const departmentInfo = deptNameToInfo.get(departmentName.toLowerCase());
-
 
         if (!collegeId) {
              console.warn(`Could not find college for staff: ${staff.name} (College: ${collegeName})`);
@@ -639,7 +623,6 @@ async function seedStaff() {
              continue;
         }
 
-
         batch.set(staffRef, { 
             name: toTitleCase(staff.name),
             email: `${staff.name.toLowerCase().replace(/[^a-z]/g, '.')}@qalam.edu.ng`,
@@ -649,20 +632,18 @@ async function seedStaff() {
             collegeId: collegeId, 
             createdAt: new Date() 
         });
+        seededCount++;
     }
     await batch.commit();
-    console.log(`${staffData.length} staff members seeded successfully.`);
+    console.log(`${seededCount} staff members seeded successfully.`);
 }
 
 async function seedCombinedCourses() {
     console.log("\nSeeding combined courses...");
     const batch = db.batch();
     
-    // Get all courses from 300 and 400 levels
-    const courses300Snap = await db.collectionGroup('courses').where('exam_type', '==', 'Written').get();
-    const eligibleCourses = courses300Snap.docs
-        .map(doc => ({ id: doc.id, ...doc.data() as any}))
-        .filter(c => c.levelId);
+    const coursesSnap = await db.collection('courses').get();
+    const eligibleCourses = coursesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() as any}));
 
     if (eligibleCourses.length < 2) {
         console.log("Not enough eligible courses to create combinations.");
@@ -671,46 +652,40 @@ async function seedCombinedCourses() {
     
     const programsSnap = await db.collection('programs').get();
     const programs = programsSnap.docs.map(d => ({id: d.id, ...d.data() as any}));
-
-    const getProgram = (programId: string) => programs.find(p => p.id === programId);
     
     const combinationPairs = [
-      ['B.sc. Software Engineering', 'B.sc. Computer Science'],
-      ['B.sc. Biology', 'B.sc. Microbiology'],
-      ['B.sc. Economics', 'B.sc. Accounting'],
-      ['B.a. (ed) English', 'B.a. English'],
-      ['B.a. (ed) Islamic Studies', 'B.a. Islamic Studies'],
+      ['b.sc. software engineering', 'b.sc. computer science'],
+      ['b.sc. biology', 'b.sc. microbiology'],
+      ['b.sc. economics', 'b.sc. accounting'],
+      ['b.a. (ed) english', 'b.a. english'],
+      ['b.a. (ed) islamic studies', 'b.a. islamic studies'],
+      ['b.sc. (ed) biology', 'b.sc. biology'],
+      ['b.sc. (ed) chemistry', 'b.sc. chemistry'],
+      ['b.sc. (ed) physics', 'b.sc. physics'],
+      ['b.sc. sociology', 'b.sc. political science'],
+      ['b.sc. public administration', 'b.sc. business administration']
     ];
 
     let createdCount = 0;
+    const usedBaseCourses = new Set();
 
     for (let i = 0; i < 50; i++) {
         if (createdCount >= 50) break;
 
-        // Pick a random pair of programs to combine
         const pair = combinationPairs[Math.floor(Math.random() * combinationPairs.length)];
         const prog1 = programs.find(p => p.name.toLowerCase() === pair[0].toLowerCase());
         const prog2 = programs.find(p => p.name.toLowerCase() === pair[1].toLowerCase());
 
         if (!prog1 || !prog2) continue;
 
-        // Find courses in these programs
-        const prog1Courses = eligibleCourses.filter(c => c.programId === prog1.id);
-        const prog2Courses = eligibleCourses.filter(c => c.programId === prog2.id);
+        const prog1Courses = eligibleCourses.filter(c => c.programId === prog1.id && c.levelId);
+        const prog2Courses = eligibleCourses.filter(c => c.programId === prog2.id && c.levelId);
 
         if (prog1Courses.length === 0 || prog2Courses.length === 0) continue;
         
-        // Pick a random course from the first program to be the base
         const baseCourse = prog1Courses[Math.floor(Math.random() * prog1Courses.length)];
+        if (usedBaseCourses.has(baseCourse.id)) continue;
 
-        // Ensure this course hasn't been used as a base already
-        const existingComboSnap = await db.collection('combined_courses').where('base_course_id', '==', baseCourse.id).get();
-        if(!existingComboSnap.empty) {
-            i--; // try again
-            continue;
-        }
-
-        // Find a course from the second program at the same level
         const levelSnap = await db.collection('levels').doc(baseCourse.levelId).get();
         const levelData = levelSnap.data();
         if(!levelData) continue;
@@ -719,8 +694,6 @@ async function seedCombinedCourses() {
         if(correspondingLevelSnap.empty) continue;
         const correspondingLevelId = correspondingLevelSnap.docs[0].id;
 
-
-        // Create the combined course record
         const combinedCourseRef = db.collection('combined_courses').doc();
         batch.set(combinedCourseRef, {
             base_course_id: baseCourse.id,
@@ -730,17 +703,16 @@ async function seedCombinedCourses() {
             createdAt: new Date(),
         });
 
-        // Add offerings
         const offering1Ref = combinedCourseRef.collection('offerings').doc();
         batch.set(offering1Ref, { programId: prog1.id, levelId: baseCourse.levelId });
 
         const offering2Ref = combinedCourseRef.collection('offerings').doc();
         batch.set(offering2Ref, { programId: prog2.id, levelId: correspondingLevelId });
         
+        usedBaseCourses.add(baseCourse.id);
         createdCount++;
         console.log(`  - Combined ${baseCourse.course_code} for ${prog1.name} and ${prog2.name}`);
     }
-
 
     await batch.commit();
     console.log(`\nCombined course seeding complete. Created ${createdCount} combinations.`);
@@ -750,11 +722,12 @@ async function main() {
     console.log("Starting full data seeding process...");
     
     // Clear existing data
-    await clearSubcollections('combined_courses', 'offerings');
-    await clearCollection('courses');
-    await clearCollection('venues');
-    await clearCollection('staffs');
-    await clearCollection('combined_courses');
+    console.log("Clearing existing data...");
+    await clearAllSubcollections('combined_courses', 'offerings');
+    await clearCollection(db.collection('courses'));
+    await clearCollection(db.collection('venues'));
+    await clearCollection(db.collection('staffs'));
+    await clearCollection(db.collection('combined_courses'));
     
     // Seed new data
     await seedAcademicStructure();
