@@ -245,12 +245,14 @@ function deterministicSchedule(input: GenerateExamTimetableInput) {
       if(venueObj) venueUsage.delete(venueUsageKey(rec.date, rec.time, venueObj.id));
     });
 
-    rec.invigilators.forEach(invName => {
-        if (staffSchedule[invName]?.[rec.date]) {
-            const slotIndex = days.find(d=>d.day === rec.date)!.slots.findIndex(s=>s.time === rec.time);
-            staffSchedule[invName][rec.date].delete(slotIndex);
-        }
-    });
+    const slotIndex = days.find(d=>d.day === rec.date)?.slots.findIndex(s=>s.time === rec.time) ?? -1;
+    if (slotIndex !== -1) {
+        rec.invigilators.forEach(invName => {
+            if (staffSchedule[invName]?.[rec.date]) {
+                staffSchedule[invName][rec.date].delete(slotIndex);
+            }
+        });
+    }
 
     courseDef.offeringPrograms.forEach(p => {
         programDayMap[p]?.delete(rec.date);
@@ -316,12 +318,16 @@ function deterministicSchedule(input: GenerateExamTimetableInput) {
             const origSlotIndex = days.find(d => d.day === sRec.date)!.slots.findIndex(x => x.time === sRec.time);
             const origVenues = sRec.venue_codes.map(vc => venues.find(v => v.code === vc)!).filter(Boolean) as VenueDet[];
             const origInvs = sRec.invigilators.map(name => staff.find(s => s.name === name)!).filter(Boolean) as StaffDet[];
-            placeCourse(sCourse, sRec.date, origSlotIndex, origVenues.map(v=>v.id), origInvs);
+            if (origSlotIndex !== -1) {
+              placeCourse(sCourse, sRec.date, origSlotIndex, origVenues.map(v=>v.id), origInvs);
+            }
           } else {
              const origSlotIndex = days.find(d => d.day === sRec.date)!.slots.findIndex(x => x.time === sRec.time);
              const origVenues = sRec.venue_codes.map(vc => venues.find(v => v.code === vc)!).filter(Boolean) as VenueDet[];
              const origInvs = sRec.invigilators.map(name => staff.find(s => s.name === name)!).filter(Boolean) as StaffDet[];
-             placeCourse(sCourse, sRec.date, origSlotIndex, origVenues.map(v=>v.id), origInvs);
+             if (origSlotIndex !== -1) {
+                placeCourse(sCourse, sRec.date, origSlotIndex, origVenues.map(v=>v.id), origInvs);
+             }
           }
         }
       }
@@ -429,7 +435,7 @@ const generateExamTimetableFlow = ai.defineFlow(
     outputSchema: GenerateExamTimetableOutputSchema,
   },
   async (input) => {
-      const result = await generateExamTimetable(input);
+      const result = await deterministicSchedule(input);
       // Data sanitization step
       const sanitizedScheduled = result.scheduled_exams.filter(exam => 
         exam.course_code && exam.date && exam.time && exam.venue_codes && exam.invigilators
@@ -438,10 +444,18 @@ const generateExamTimetableFlow = ai.defineFlow(
         exam.course_code && exam.reason
       ) || [];
 
+      const totalCourses = input.courses.length;
+      const scheduledCount = sanitizedScheduled.length;
+      const unscheduledCount = sanitizedUnscheduled.length;
+
+      const summary_report = `Total courses provided: ${totalCourses}. Successfully scheduled: ${scheduledCount}. Unscheduled: ${unscheduledCount}. ${unscheduledCount > 0 ? `Top reason for unscheduling: ${sanitizedUnscheduled[0].reason}.` : 'All courses were successfully scheduled.'} ${result.conflicts ? `Conflicts were reported: ${result.conflicts}`: ''}`.trim();
+
+
       return {
         ...result,
         scheduled_exams: sanitizedScheduled,
         unscheduled_exams: sanitizedUnscheduled,
+        summary_report,
       };
   }
 );
