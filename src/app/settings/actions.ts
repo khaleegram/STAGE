@@ -2,7 +2,7 @@
 'use server';
 
 import { db, auth } from '@/lib/firebase';
-import { doc, getDoc, updateDoc } from 'firebase/firestore';
+import { doc, getDoc, updateDoc, setDoc } from 'firebase/firestore';
 import { z } from 'zod';
 import { updatePassword, updateProfile } from 'firebase/auth';
 import { revalidatePath } from 'next/cache';
@@ -110,5 +110,35 @@ export async function updateUserProfile(prevState: any, formData: FormData): Pro
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred.';
     return { success: false, message: `Failed to update profile: ${errorMessage}` };
+  }
+}
+
+
+const schedulingSchema = z.object({
+  written_inv_per_student: z.coerce.number().min(1, "Value must be at least 1."),
+  written_inv_min: z.coerce.number().min(1, "Minimum must be at least 1."),
+  cbt_inv_small: z.coerce.number().min(1, "Value must be at least 1."),
+  cbt_inv_medium: z.coerce.number().min(1, "Value must be at least 1."),
+  cbt_inv_large: z.coerce.number().min(1, "Value must be at least 1."),
+  cbt_small_threshold: z.coerce.number().min(1, "Value must be at least 1."),
+  cbt_medium_threshold: z.coerce.number().min(1, "Value must be at least 1."),
+});
+
+
+export async function updateSchedulingRules(prevState: any, formData: FormData): Promise<{ success: boolean; message: string }> {
+  const values = Object.fromEntries(formData.entries());
+  const validatedFields = schedulingSchema.safeParse(values);
+
+  if (!validatedFields.success) {
+    return { success: false, message: 'Invalid data. Please check all fields.' };
+  }
+
+  try {
+    const settingsRef = doc(db, 'system_settings', 'scheduling_rules');
+    await setDoc(settingsRef, validatedFields.data, { merge: true });
+    return { success: true, message: 'Scheduling rules updated successfully.' };
+  } catch (error) {
+    console.error('Error updating scheduling rules:', error);
+    return { success: false, message: 'An unexpected error occurred.' };
   }
 }

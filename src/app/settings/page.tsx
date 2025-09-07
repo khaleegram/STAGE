@@ -5,7 +5,8 @@ import { ProfileForm } from "@/components/settings/profile-form";
 import { AppearanceForm } from "@/components/settings/appearance-form";
 import { PasswordForm } from "@/components/settings/password-form";
 import { AdminForm } from "@/components/settings/admin-form";
-import { ShieldCheck } from "lucide-react";
+import { ShieldCheck, CalendarCog } from "lucide-react";
+import { SchedulingForm } from "@/components/settings/scheduling-form";
 
 export default function SettingsPage() {
   return (
@@ -22,6 +23,9 @@ export default function SettingsPage() {
           <TabsTrigger value="profile">Profile</TabsTrigger>
           <TabsTrigger value="appearance">Appearance</TabsTrigger>
           <TabsTrigger value="security">Security</TabsTrigger>
+           <TabsTrigger value="scheduling">
+            <CalendarCog className="w-4 h-4 mr-2" /> Scheduling
+          </TabsTrigger>
           <TabsTrigger value="admin">
             <ShieldCheck className="w-4 h-4 mr-2" /> Admin
           </TabsTrigger>
@@ -67,6 +71,20 @@ export default function SettingsPage() {
                     <PasswordForm />
                 </CardContent>
             </Card>
+        </TabsContent>
+
+        <TabsContent value="scheduling">
+          <Card>
+            <CardHeader>
+              <CardTitle>Scheduling Rules</CardTitle>
+              <CardDescription>
+                Define the core constraints for the timetable generation algorithm.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <SchedulingForm />
+            </CardContent>
+          </Card>
         </TabsContent>
 
         <TabsContent value="admin">
