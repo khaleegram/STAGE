@@ -321,13 +321,6 @@ async function seedAcademicStructure() {
 async function seedCourses() {
     console.log("\nStarting course seeding process...");
     
-    // Check if courses exist to prevent re-seeding
-    const courseCheck = await db.collection('courses').limit(1).get();
-    if (!courseCheck.empty) {
-        console.log("Courses collection is not empty. Skipping course seeding to avoid duplicates.");
-        return;
-    }
-
     const programsSnapshot = await db.collection('programs').get();
     if (programsSnapshot.empty) {
         console.log("No programs found. Please seed the academic structure first.");
