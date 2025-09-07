@@ -71,17 +71,23 @@ const UnscheduledExamSchema = z.object({
     reason: z.string(),
 });
 
+const RecommendationsSchema = z.object({
+    add_days: z.number().optional().describe('The recommended number of additional days needed.'),
+    add_cbt_venues: z.number().optional().describe('The recommended number of additional CBT venues needed.'),
+    add_written_venues: z.number().optional().describe('The recommended number of additional written venues needed.'),
+    add_invigilators: z.number().optional().describe('The recommended number of additional invigilators needed.'),
+    other_suggestions: z.array(z.string()).optional().describe('Other text-based suggestions, like allowing multiple exams per day for specific programs.')
+});
+
 const GenerateExamTimetableOutputSchema = z.object({
   scheduled_exams: z.array(ScheduledExamSchema).describe('The list of successfully scheduled exams.'),
-  unscheduled_exams: z
-    .array(UnscheduledExamSchema)
-    .optional()
-    .describe('A list of exams that could not be scheduled and the reason why.'),
+  unscheduled_exams: z.array(UnscheduledExamSchema).describe('A list of exams that could not be scheduled and the reason why.'),
   conflicts: z
     .string()
     .optional()
     .describe('A report of any scheduling conflicts or rule violations that were permitted to schedule all exams.'),
-  summary_report: z.string().optional().describe('A natural language summary of the generation process, including key stats and decisions made.'),
+  summary_report: z.string().describe('A natural language summary of the generation process, including key stats and decisions made.'),
+  recommendations: RecommendationsSchema.optional().describe('Actionable recommendations if the timetable could not be fully generated.'),
 });
 export type GenerateExamTimetableOutput = z.infer<typeof GenerateExamTimetableOutputSchema>;
 
@@ -95,7 +101,7 @@ const prompt = ai.definePrompt({
   name: 'generateExamTimetablePrompt',
   input: {schema: GenerateExamTimetableInputSchema},
   output: {schema: GenerateExamTimetableOutputSchema},
-  prompt: `You are an AI expert in generating optimized university exam timetables. Your task is to create a schedule based on the provided data and a strict set of rules.
+  prompt: `You are an AI expert in generating optimized university exam timetables. Your task is to create a schedule based on the provided data and a strict set of rules. Your primary goal is to schedule ALL courses.
 
   **Core Data:**
   - Courses to Schedule: {{{json courses}}}
@@ -107,30 +113,34 @@ const prompt = ai.definePrompt({
   **MANDATORY CONSTRAINTS:**
 
   1.  **Venue Usage**: A venue can be used multiple times per day, but only ONCE per time slot. A venue is uniquely identified by (date, time_slot).
-
   2.  **Capacity Matching**:
       - For **Written** exams, you MUST assign a single venue whose capacity is greater than or equal to the course's student count.
       - For **CBT** exams, you can combine MULTIPLE CBT venues to meet the student count. The sum of the capacities of the assigned CBT venues must be greater than or equal to the student count.
-
   3.  **Invigilator Allocation**:
       - For **Written** exams, assign invigilators based on the formula: \`max(2, floor(student_count / 40) + 1)\`.
       - For **CBT** exams, assign exactly 6 invigilators.
       - You must select invigilators from the provided staff list.
-
   4.  **One-Time Scheduling**: Each course must be scheduled exactly once.
-
   5.  **Program/Level Collision**: AVOID scheduling more than one exam for the same program/level on the same day. If unavoidable, you may allow it but you MUST report it in the 'conflicts' output field.
-
   6.  **Invigilator Fatigue**: An invigilator MUST NOT be scheduled for two consecutive (back-to-back) time slots on the same day. There must be at least one time slot gap between their duties.
-
   7.  **Fairness**: Spread exams out evenly across the available days to avoid clustering for any single program/level.
+
+  **CRITICAL TASK: Analysis and Recommendations**
+
+  - **If you CANNOT schedule all exams**, do not just give up. Your most important task is to analyze the failure and provide actionable recommendations.
+  - **Identify the Bottlenecks**: Clearly state WHY the scheduling failed. Was it a lack of venues (specify CBT or Written), a shortage of invigilators, or not enough days/time slots?
+  - **Provide Concrete Recommendations**: Populate the 'recommendations' object with specific, numerical advice. For example:
+    - If you need more time, set 'recommendations.add_days' to the number of extra days required.
+    - If you ran out of CBT centers, set 'recommendations.add_cbt_venues'.
+    - If you need more staff, calculate and set 'recommendations.add_invigilators'.
+    - If a specific program is causing a bottleneck, suggest a compromise in 'recommendations.other_suggestions', like "Consider allowing 2 exams per day for 'B.Sc. Political Science' to fit all courses."
 
   **Output Requirements:**
 
-  -   **scheduled_exams**: Populate this array with all the exams you were able to schedule according to the rules.
-  -   **unscheduled_exams**: You MUST ALWAYS provide this array. If a course cannot be scheduled without violating a hard rule, add it to this list with a clear reason (e.g., "Insufficient venue capacity"). If all courses are scheduled successfully, return an empty array \`[]\`.
-  -   **conflicts**: Document any "soft" violations you had to make (e.g., allowing two exams for the same level on one day).
-  -   **summary_report**: Provide a brief, natural language summary of the results. This summary MUST include the total number of courses provided in the input, the number of courses successfully scheduled, and the number of courses that were unscheduled. For example: "Successfully scheduled 45 out of 48 total courses. 3 courses were unscheduled due to capacity constraints."
+  -   **scheduled_exams**: Populate this array with all the exams you were able to schedule.
+  -   **unscheduled_exams**: You MUST ALWAYS provide this array. If a course cannot be scheduled, add it to this list with a clear reason. If all courses are scheduled successfully, return an empty array \`[]\`.
+  -   **summary_report**: You MUST provide a summary. This summary MUST include the total number of courses provided in the input, the number successfully scheduled, and the number unscheduled.
+  -   **recommendations**: If and only if there are unscheduled exams, you MUST provide this object with actionable advice.
 
   Generate the timetable now.
 `,
@@ -149,7 +159,7 @@ const generateExamTimetableFlow = ai.defineFlow(
     }
 
     // Data Sanitization: Filter out any incomplete entries from the AI.
-    const validatedScheduledExams = output.scheduled_exams.filter(exam =>
+    const validatedScheduledExams = output.scheduled_exams?.filter(exam =>
       exam.course_code &&
       exam.date &&
       exam.time &&
@@ -157,11 +167,11 @@ const generateExamTimetableFlow = ai.defineFlow(
       Array.isArray(exam.venue_codes) &&
       exam.invigilators &&
       Array.isArray(exam.invigilators)
-    );
+    ) || [];
     
     const validatedUnscheduledExams = output.unscheduled_exams?.filter(exam =>
       exam.course_code && exam.reason
-    );
+    ) || [];
 
 
     return {
