@@ -47,81 +47,97 @@ const RawEntityPropertiesSchema = z.object({
 
 
 const RawEntitySchema = z.object({
-  id: z.string().optional(),
   type: z.string().optional(),
   name: z.string().optional(),
   properties: RawEntityPropertiesSchema.optional(),
-  parentId: z.string().optional().nullable(),
-  confidence: z.number().optional(),
-  reasoning: z.string().optional(),
-  status: z.string().optional(),
 }).passthrough();
 
 const RawEntityExtractionOutputSchema = z.object({
-    entities: z.array(RawEntitySchema).describe('A flat list of all academic entities found in the document.'),
+    entities: z.array(RawEntitySchema).describe('A flat list of all academic entities found in the document, in the order they appear.'),
 });
 
 
 /**
- * Takes raw AI output and cleans it, ensuring it conforms to the strict AnalyzedEntitySchema.
- * This function fills in missing fields with safe defaults.
+ * Takes a flat list of raw entities from the AI and links them hierarchically.
+ * It generates UUIDs and assigns parentIds based on the document's order.
  */
-function sanitizeEntities(rawEntities: z.infer<typeof RawEntitySchema>[]): AnalyzedEntity[] {
+function linkAndSanitizeEntities(rawEntities: z.infer<typeof RawEntitySchema>[]): AnalyzedEntity[] {
     if (!rawEntities || !Array.isArray(rawEntities)) {
         return [];
     }
-
-    const sanitized: AnalyzedEntity[] = [];
+    
+    const finalEntities: AnalyzedEntity[] = [];
+    let currentCollegeId: string | null = null;
+    let currentDepartmentId: string | null = null;
+    let currentProgramId: string | null = null;
 
     for (const raw of rawEntities) {
-        if (!raw || typeof raw !== 'object' || !raw.name) continue;
-
-        let type: AnalyzedEntity['type'];
-        const inferredType = inferTypeFromName(raw.name);
-        if (raw.type && z.enum(AnalyzedEntitySchema.shape.type.options).safeParse(raw.type).success) {
-            type = raw.type as AnalyzedEntity['type'];
-        } else {
-            type = inferredType || 'Program'; // Fallback to Program if inference fails
-        }
+         if (!raw || typeof raw !== 'object' || !raw.name || !raw.type) continue;
         
-        const entity: AnalyzedEntity = {
-            id: typeof raw.id === 'string' && raw.id ? raw.id : uuidv4(),
-            type: type,
-            name: typeof raw.name === 'string' ? raw.name : 'Untitled Entity',
-            properties: typeof raw.properties === 'object' && raw.properties !== null ? raw.properties : {},
-            parentId: raw.parentId === 'null' ? null : (typeof raw.parentId === 'string' ? raw.parentId : null),
-            confidence: typeof raw.confidence === 'number' ? raw.confidence : 0.5,
-            reasoning: typeof raw.reasoning === 'string' ? raw.reasoning : 'No reasoning provided by AI.',
-            status: z.enum(AnalyzedEntitySchema.shape.status.options).safeParse(raw.status).success ? raw.status as AnalyzedEntity['status'] : 'new',
-        };
+        const id = uuidv4();
+        let parentId: string | null = null;
+        let entityType: AnalyzedEntity['type'];
 
-        // Final check with Zod to ensure it's valid, otherwise we skip it.
+        // Validate and assign type
+        const parseTypeResult = z.enum(AnalyzedEntitySchema.shape.type.options).safeParse(raw.type);
+        if (!parseTypeResult.success) {
+            console.warn(`Skipping entity with unknown type: ${raw.type}`);
+            continue;
+        }
+        entityType = parseTypeResult.data;
+
+        // Deterministic linking based on order
+        switch (entityType) {
+            case 'College':
+                currentCollegeId = id;
+                currentDepartmentId = null; // Reset sub-hierarchies
+                currentProgramId = null;
+                break;
+            case 'Department':
+                parentId = currentCollegeId;
+                currentDepartmentId = id;
+                currentProgramId = null; // Reset sub-hierarchy
+                break;
+            case 'Program':
+                parentId = currentDepartmentId;
+                currentProgramId = id;
+                break;
+            case 'Level':
+                parentId = currentProgramId;
+                break;
+            case 'Course':
+                 parentId = currentProgramId; // Or should it be level? For now, program.
+                break;
+        }
+
+        const entity: AnalyzedEntity = {
+            id,
+            parentId,
+            type: entityType,
+            name: raw.name || 'Untitled Entity',
+            properties: raw.properties || {},
+            confidence: raw.confidence as number || 0.95,
+            reasoning: raw.reasoning as string || `Extracted as ${entityType}`,
+            status: 'new',
+        };
+        
+        // Final check with Zod to ensure it's valid
         const parseResult = AnalyzedEntitySchema.safeParse(entity);
         if (parseResult.success) {
-            sanitized.push(parseResult.data);
+            finalEntities.push(parseResult.data);
         } else {
-             console.warn("Skipping invalid entity after sanitization:", parseResult.error.flatten().fieldErrors);
+             console.warn("Skipping invalid entity after linking/sanitization:", parseResult.error.flatten().fieldErrors);
         }
     }
-    return sanitized;
+    return finalEntities;
 }
 
-function inferTypeFromName(name: string): AnalyzedEntity['type'] | null {
-    if (!name) return null;
-    const n = name.trim().toLowerCase();
-    if (n.startsWith('college of') || /^[A-Z\s&]+$/.test(name)) return 'College';
-    if (n.startsWith('department of')) return 'Department';
-    if (n.match(/\b(b\.sc|m\.sc|diploma|b\.a|b\.eng|d\.pt|b\.n\.sc)\b/i)) return 'Program';
-    if (n.match(/^\d{3,4}(\slevel)?$/i)) return 'Level';
-    if (n.match(/^[a-z]{3}\s?\d{3}$/i)) return 'Course';
-    return null;
-}
 
 // Preprocessing Step 2: Tag Lines
 function detectLineType(line: string) {
     if (/^College of/i.test(line)) return 'College';
     if (/^Department of/i.test(line)) return 'Department';
-    if (/\b(B\.Sc|B\.A|B\.N\.Sc|B\.Rad|D\.Pt|Bachelor of)\b/i.test(line)) return 'Program';
+    if (/\b(B\.Sc|B\.A|B\.N\.Sc|B\.Rad|D\.Pt|Bachelor of|B\.(Ed)|B\.A\.\(Ed\))\b/i.test(line)) return 'Program';
     if (/^\d{3,4}\s*Level/i.test(line)) return 'Level';
     return 'Other';
 }
@@ -129,32 +145,17 @@ function detectLineType(line: string) {
 // Preprocessing Step 3: Rebuild a structured text block
 function buildStructuredText(lines: string[]) {
     let structuredText = '';
-    let currentCollege = '';
-    let currentDepartment = '';
-    let currentProgram = '';
 
     for (const line of lines) {
         const type = detectLineType(line);
+        const indentation = ' '.repeat(
+            type === 'Department' ? 2 :
+            type === 'Program' ? 4 :
+            type === 'Level' ? 6 : 0
+        );
 
-        switch (type) {
-            case 'College':
-                currentCollege = line;
-                structuredText += `COLLEGE: ${line}\n`;
-                break;
-            case 'Department':
-                currentDepartment = line;
-                structuredText += `  DEPARTMENT: ${line}\n`;
-                break;
-            case 'Program':
-                currentProgram = line;
-                structuredText += `    PROGRAM: ${line}\n`;
-                break;
-            case 'Level':
-                structuredText += `      LEVEL: ${line}\n`;
-                break;
-            case 'Other':
-                // We can decide to ignore 'Other' or handle it differently. For now, we'll ignore it to keep the input clean.
-                break;
+        if (type !== 'Other') {
+             structuredText += `${indentation}${type.toUpperCase()}: ${line}\n`;
         }
     }
     return structuredText;
@@ -169,7 +170,7 @@ const entityExtractionPrompt = ai.definePrompt({
     text: z.string(),
   }) },
   output: { schema: RawEntityExtractionOutputSchema }, // Use the flexible schema for raw output
-  prompt: `You are an expert AI data analyst specializing in academic records for a university. Your task is to analyze the provided STRUCTURED TEXT and extract all academic entities.
+  prompt: `You are an expert AI data analyst specializing in academic records for a university. Your task is to analyze the provided STRUCTURED TEXT and extract all academic entities into a flat list, in the exact order they appear.
 
 **STRUCTURED DOCUMENT TEXT FOR ANALYSIS:**
 {{{text}}}
@@ -182,28 +183,13 @@ Pay close attention to these instructions and prioritize them in your analysis:
 
 **YOUR TASK:**
 
-1.  **Analyze the Structured Text:** The text has been pre-processed into a clear hierarchy.
-
+1.  **Analyze the Structured Text:** The text has been pre-processed to label each line.
 2.  **Identify Entities:** Based on the labels (COLLEGE, DEPARTMENT, PROGRAM, LEVEL), detect every academic entity.
-
 3.  **Extract Properties:** For each entity, extract all available properties.
     *   The \`name\` is the primary identifier (the text after the label).
-    *   For **Colleges**, ensure the \`name\` is in ALL CAPS. Also, generate a short, intuitive code by creating an acronym from the meaningful words in the name, EXCLUDING "COLLEGE OF". For example, "COLLEGE OF NATURAL AND APPLIED SCIENCES" should produce the code "NAS". Put this in the \`properties.code\` field.
-    *   For **Levels**, parse the student count. For a line like "100 Level – 109", the \`name\` is "100 Level" and the \`properties.students_count\` is \`109\`.
-
-4.  **Infer Hierarchy:** This is the most critical step. Use the indentation and labels from the structured text to determine the parent-child relationships.
-    *   A Level's parent is the PROGRAM it is listed under.
-    *   A Program's parent is the DEPARTMENT it is listed under.
-    *   A Department's parent is the COLLEGE it is listed under.
-    *   For each entity, set its \`parentId\` to the unique \`id\` of its parent from the SAME analysis. If an entity has no parent (like a College), its \`parentId\` must be \`null\`.
-
-5.  **Generate UUIDs:** Assign a unique v4 UUID to the \`id\` field for EVERY entity you create. This is crucial for establishing the \`parentId\` links.
-
-6.  **Assess Confidence and Reasoning:** For each entity, provide:
-    *   \`confidence\`: Your confidence score (0.9 to 1.0, since the text is pre-structured).
-    *   \`reasoning\`: A short sentence explaining your logic. E.g., "Identified as a Program under 'Department of Computer and Info Tech' due to its label and position."
-
-7.  **Set Initial Status:** Set the \`status\` of all entities to \`new\`.
+    *   For **Colleges**, ensure the \`name\` is in ALL CAPS.
+    *   For **Levels**, parse the student count. For a line like "LEVEL: 100 Level – 109", the \`name\` is "100 Level" and the \`properties.students_count\` is \`109\`. If a level has no students listed, do not include the property.
+4.  **Do NOT generate IDs or parentIds**. Simply return the flat list of entities as you find them.
 
 **VERY IMPORTANT - OUTPUT FORMAT:**
 Your final output MUST be a single JSON object containing only the "entities" array. Follow this template EXACTLY.
@@ -211,14 +197,21 @@ Your final output MUST be a single JSON object containing only the "entities" ar
 {
   "entities": [
     {
-      "id": "...",
-      "type": "...",
-      "name": "...",
-      "properties": { ... },
-      "parentId": null,
-      "confidence": 0.95,
-      "reasoning": "...",
-      "status": "new"
+      "type": "College",
+      "name": "COLLEGE OF COMPUTING",
+      "properties": {}
+    },
+    {
+      "type": "Department",
+      "name": "Department of Computer and Info Tech",
+      "properties": {}
+    },
+    {
+      "type": "Level",
+      "name": "100 Level",
+      "properties": {
+        "students_count": 109
+      }
     }
   ]
 }
@@ -278,33 +271,34 @@ const analyzeAcademicDataFlow = ai.defineFlow(
         const lines = plainText.split('\n').map(l => l.trim()).filter(Boolean);
         // Step 2 & 3: Tag lines and rebuild a structured text block
         const structuredText = buildStructuredText(lines);
-
-        // STEP 4: Feed structured text to the AI
+        
+        // STEP 4: Feed structured text to the AI for pure parsing
         const { output: rawOutput } = await entityExtractionPrompt({
             ...input,
-            text: structuredText, // Use the new structured text
+            text: structuredText,
         });
-
+        
         if (!rawOutput || !rawOutput.entities || rawOutput.entities.length === 0) {
-            console.warn("AI returned no entities. Raw output:", JSON.stringify(rawOutput));
+            console.warn("AI returned no entities from the parsing stage. Raw output:", JSON.stringify(rawOutput));
              return {
                 entities: [],
-                summary: 'The AI could not identify any structured academic data in the document. Please check the document or try providing more specific instructions.'
+                summary: 'The AI could not identify any academic entities in the document. Please check the document format or try providing more specific instructions.'
             };
         }
 
-        const sanitizedEntities = sanitizeEntities(rawOutput.entities);
+        // STEP 5: Link and sanitize entities using deterministic code
+        const linkedEntities = linkAndSanitizeEntities(rawOutput.entities);
         
-        let summaryText = `Successfully extracted ${sanitizedEntities.length} entities.`;
+        let summaryText = `Successfully extracted ${linkedEntities.length} entities.`;
         try {
-            const result = await summaryPrompt({ data: sanitizedEntities });
+            const result = await summaryPrompt({ data: linkedEntities });
             summaryText = result.text!;
         } catch (summaryError) {
             console.warn("Could not generate AI summary, using default. Error:", summaryError);
         }
 
         return {
-            entities: sanitizedEntities,
+            entities: linkedEntities,
             summary: summaryText,
         };
     } catch (e: any) {
