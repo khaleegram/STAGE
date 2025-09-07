@@ -226,8 +226,8 @@ const createFallbackCode = (name: string) => {
         .slice(0, 5) || 'N/A';
 }
 
-async function seedData() {
-    console.log("Starting data seeding process...");
+async function seedAcademicStructure() {
+    console.log("Starting academic structure seeding process...");
     const batch: WriteBatch = db.batch();
 
     const lines = data.trim().split('\n');
@@ -315,11 +315,87 @@ async function seedData() {
     }
 
     await batch.commit();
-    console.log("\n------------------------------------");
-    console.log(`Seeding complete. Created ${createdCount} total records.`);
-    console.log("Please check your Firestore database to confirm the data.");
-    console.log("------------------------------------");
+    console.log(`\nAcademic structure seeding complete. Created ${createdCount} total records.`);
 }
+
+async function seedCourses() {
+    console.log("\nStarting course seeding process...");
+    
+    // Check if courses exist to prevent re-seeding
+    const courseCheck = await db.collection('courses').limit(1).get();
+    if (!courseCheck.empty) {
+        console.log("Courses collection is not empty. Skipping course seeding to avoid duplicates.");
+        return;
+    }
+
+    const programsSnapshot = await db.collection('programs').get();
+    if (programsSnapshot.empty) {
+        console.log("No programs found. Please seed the academic structure first.");
+        return;
+    }
+
+    const batch = db.batch();
+    let coursesCreatedCount = 0;
+
+    const coursePrefixes: { [key: string]: string } = {
+        'Computer Science': 'CSC', 'Software Engineering': 'SEN', 'Cyber Security': 'CYB',
+        'Information Technology': 'ICT', 'Mathematics': 'MTH', 'Physics': 'PHY', 'Chemistry': 'CHM',
+        'Biology': 'BIO', 'Microbiology': 'MCB', 'Biochemistry': 'BCH', 'Accounting': 'ACC',
+        'Business Administration': 'BUS', 'Political Science': 'POL', 'Sociology': 'SOC',
+        'Economics': 'ECO', 'English': 'ENG', 'History': 'HIS', 'Nursing': 'NUR', 'Arabic': 'ARA',
+        'Hausa': 'HAU', 'Islamic Studies': 'ISL', 'Sharia': 'SHR',
+    };
+
+    for (const programDoc of programsSnapshot.docs) {
+        const program = { id: programDoc.id, ...programDoc.data() };
+        const programName = program.name as string;
+        const programId = program.id;
+
+        const levelsSnapshot = await db.collection('levels').where('programId', '==', programId).get();
+        if (levelsSnapshot.empty) continue;
+        
+        console.log(`Generating courses for: ${programName}`);
+
+        for (const levelDoc of levelsSnapshot.docs) {
+            const level = { id: levelDoc.id, ...levelDoc.data() };
+            const levelNumber = level.level;
+            
+            let courseCount = 0;
+            if (levelNumber <= 2) {
+                courseCount = Math.floor(Math.random() * (12 - 8 + 1)) + 8; // 8-12
+            } else if (levelNumber === 3) {
+                courseCount = Math.floor(Math.random() * (8 - 6 + 1)) + 6; // 6-8
+            } else {
+                courseCount = Math.floor(Math.random() * (6 - 4 + 1)) + 4; // 4-6
+            }
+
+            for (let i = 1; i <= courseCount; i++) {
+                const prefix = Object.keys(coursePrefixes).find(p => programName.includes(p)) || 'GEN';
+                const courseCode = `${prefix}${levelNumber}0${i}`;
+                const courseName = `${programName} Course ${levelNumber}0${i}`;
+                const credit_unit = Math.floor(Math.random() * 3) + 1; // 1-3
+                const exam_type = levelNumber === 1 ? 'CBT' : 'Written';
+                
+                const courseRef = db.collection('courses').doc();
+                batch.set(courseRef, {
+                    programId,
+                    levelId: level.id,
+                    course_code: courseCode,
+                    course_name: courseName,
+                    credit_unit: credit_unit,
+                    exam_type: exam_type,
+                    createdAt: new Date(),
+                });
+                coursesCreatedCount++;
+            }
+             console.log(`  - Level ${levelNumber}00: Generated ${courseCount} courses.`);
+        }
+    }
+
+    await batch.commit();
+    console.log(`\nCourse seeding complete. Created ${coursesCreatedCount} courses.`);
+}
+
 
 // Check if there is existing data before seeding
 async function main() {
@@ -328,15 +404,21 @@ async function main() {
     const snapshot = await collegesQuery.get();
 
     if (!snapshot.empty) {
-        console.log("\nWARNING: Data may already exist in your database.");
+        console.log("\nWARNING: Academic structure may already exist.");
         console.log("Found at least one college ('COLLEGE OF COMPUTING').");
-        console.log("To prevent duplicates, the seeding process will be aborted.");
-        console.log("If you want to re-seed, please clear the 'colleges', 'departments', 'programs', and 'levels' collections in your Firestore database first.");
-        return;
+        console.log("Skipping academic structure seeding to prevent duplicates.");
+    } else {
+        console.log("No existing academic structure found. Proceeding with structure seeding...");
+        await seedAcademicStructure();
     }
+    
+    // Always attempt to seed courses, the function itself will check if they exist.
+    await seedCourses();
 
-    console.log("No existing data found. Proceeding with seeding...");
-    await seedData();
+    console.log("\n------------------------------------");
+    console.log("Seeding process finished.");
+    console.log("Please check your Firestore database to confirm the data.");
+    console.log("------------------------------------");
 }
 
 main().catch(e => {
