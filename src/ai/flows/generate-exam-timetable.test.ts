@@ -48,12 +48,13 @@ function runTests() {
 
 // --- MOCK DATA ---
 const mockCourses: GenerateExamTimetableInput['courses'] = [
-    { id: 'C1', course_code: 'CS101', course_name: 'Intro to CS', exam_type: 'CBT', student_count: 150, offeringPrograms: ['CS'] },
-    { id: 'C2', course_code: 'CS102', course_name: 'Algorithms', exam_type: 'Written', student_count: 80, offeringPrograms: ['CS'] },
-    { id: 'C3', course_code: 'ENG101', course_name: 'English', exam_type: 'Written', student_count: 200, offeringPrograms: ['ENG'] },
-    { id: 'C4', course_code: 'PHY201', course_name: 'Physics', exam_type: 'Written', student_count: 95, offeringPrograms: ['PHY'] },
-    { id: 'C5', course_code: 'LAW101', course_name: 'Law', exam_type: 'Written', student_count: 500, offeringPrograms: ['LAW'] },
-    { id: 'C6', course_code: 'CS103', course_name: 'Data Structures', exam_type: 'Written', student_count: 80, offeringPrograms: ['CS'] },
+    { id: 'C1', course_code: 'CS101', course_name: 'Intro to CS', exam_type: 'CBT', student_count: 150, offeringPrograms: ['CS 100L'] },
+    { id: 'C2', course_code: 'CS102', course_name: 'Algorithms', exam_type: 'Written', student_count: 80, offeringPrograms: ['CS 100L'] },
+    { id: 'C3', course_code: 'ENG101', course_name: 'English', exam_type: 'Written', student_count: 200, offeringPrograms: ['ENG 100L'] },
+    { id: 'C4', course_code: 'PHY201', course_name: 'Physics', exam_type: 'Written', student_count: 95, offeringPrograms: ['PHY 200L'] },
+    { id: 'C5', course_code: 'LAW101', course_name: 'Law', exam_type: 'Written', student_count: 500, offeringPrograms: ['LAW 100L'] },
+    { id: 'C6', course_code: 'CS103', course_name: 'Data Structures', exam_type: 'Written', student_count: 80, offeringPrograms: ['CS 100L'] },
+    { id: 'C7', course_code: 'CS201', course_name: 'Advanced DS', exam_type: 'Written', student_count: 70, offeringPrograms: ['CS 200L'] },
 ];
 
 const mockVenues: GenerateExamTimetableInput['venues'] = [
@@ -183,8 +184,8 @@ test('An invigilator is not scheduled for more than 2 consecutive slots', () => 
 test('Strict scheduling does not place two courses for the same program on the same day', () => {
     const input: GenerateExamTimetableInput = {
         courses: [
-            mockCourses.find(c => c.course_code === 'CS102')!,
-            mockCourses.find(c => c.course_code === 'CS103')!,
+            mockCourses.find(c => c.course_code === 'CS102')!, // CS 100L
+            mockCourses.find(c => c.course_code === 'CS103')!, // CS 100L
         ],
         venues: [
             mockVenues.find(v => v.code === 'HA')!,
@@ -194,9 +195,28 @@ test('Strict scheduling does not place two courses for the same program on the s
         timeSlots: [mockTimeSlots[0]], // Only one day
     };
     const result = deterministicSchedule(input);
-    assert(result.scheduled_exams.length === 2, 'Both courses should be scheduled');
-    assert(result.conflicts && result.conflicts.length > 0, "A conflict should be reported");
-    assert(result.conflicts[0].program === 'CS', "The conflict should be for the CS program");
+    assert(result.scheduled_exams.length === 1, 'Only one CS 100L course should be scheduled');
+    assert(result.unscheduled_exams.length > 0, "The other CS 100L course should be unscheduled");
+    assert(!result.conflicts || result.conflicts.length === 0, "No conflict should be reported in strict mode");
+});
+
+test('Strict scheduling does not place two courses for different levels of the same program on the same day', () => {
+    const input: GenerateExamTimetableInput = {
+        courses: [
+            mockCourses.find(c => c.course_code === 'CS102')!, // CS 100L
+            mockCourses.find(c => c.course_code === 'CS201')!, // CS 200L
+        ],
+        venues: [
+            mockVenues.find(v => v.code === 'HA')!,
+            mockVenues.find(v => v.code === 'HB')!,
+        ],
+        staff: mockStaff,
+        timeSlots: [mockTimeSlots[0]], // Only one day
+    };
+    const result = deterministicSchedule(input);
+    assert(result.scheduled_exams.length === 1, 'Only one CS course should be scheduled on the same day');
+    assert(result.unscheduled_exams.length > 0, "The other CS course should be unscheduled");
+    assert(!result.conflicts || result.conflicts.length === 0, "No conflict should be reported in strict mode");
 });
 
 

@@ -65,24 +65,22 @@ export function deterministicSchedule(input: GenerateExamTimetableInput): Genera
     const candidates = staff.filter(s => {
       const daySched = staffSchedule[s.id]?.[day];
       if (!daySched) return true; // Not scheduled at all on this day, so available
-      if (daySched.has(slotIndex)) return false; // Busy in this exact slot
-      
-      const daySlots = Array.from(daySched).sort((a, b) => a - b);
-      let consecutiveCount = 0;
-      let maxConsecutive = 0;
-      for (let i = 0; i < daySlots.length; i++) {
-        if (i > 0 && daySlots[i] === daySlots[i-1] + 1) {
-            consecutiveCount++;
-        } else {
-            consecutiveCount = 1;
-        }
-        maxConsecutive = Math.max(maxConsecutive, consecutiveCount);
+
+      // 1. Check if busy in this exact slot
+      if (daySched.has(slotIndex)) {
+        return false;
       }
       
-      // Check if adding the current slot would create a >2 consecutive block
-      if(daySched.has(slotIndex - 1) && daySched.has(slotIndex - 2)) return false;
-      if(daySched.has(slotIndex + 1) && daySched.has(slotIndex + 2)) return false;
-      if(daySched.has(slotIndex - 1) && daySched.has(slotIndex + 1)) return false;
+      // 2. Check for fatigue (more than 2 consecutive slots)
+      // This checks if adding the current slot would create a 3-slot block.
+      const wouldBeThreeConsecutive = 
+          (daySched.has(slotIndex - 1) && daySched.has(slotIndex - 2)) || // [x, x, _]
+          (daySched.has(slotIndex - 1) && daySched.has(slotIndex + 1)) || // [x, _, x]
+          (daySched.has(slotIndex + 1) && daySched.has(slotIndex + 2));   // [_, x, x]
+
+      if (wouldBeThreeConsecutive) {
+        return false;
+      }
 
       return true;
     });
