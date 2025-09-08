@@ -17,8 +17,8 @@ import { CalendarIcon, Sparkles, Clock, AlertTriangle, PlusCircle, X, History, C
 import { format, differenceInWeeks, eachDayOfInterval, getDay, parse, addDays } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { DateRange } from 'react-day-picker';
-import { compileAndStoreGenerationData, getGenerationSnapshots, getGenerationSnapshotById, GenerationData } from './actions';
-import { generateExamTimetable, GenerateExamTimetableInput, GenerateExamTimetableOutput } from '@/ai/flows/generate-exam-timetable';
+import { compileAndStoreGenerationData, getGenerationSnapshots, getGenerationSnapshotById } from './actions';
+import { generateExamTimetable } from '@/ai/flows/generate-exam-timetable';
 import { Badge } from '@/components/ui/badge';
 import { TimetableDisplay } from '@/components/timetable/timetable-display';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
@@ -27,6 +27,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { saveTimetable } from '@/app/timetables/actions';
 import { Label } from '@/components/ui/label';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { GenerationData, GenerateExamTimetableInput, GenerateExamTimetableOutput } from '@/lib/types/timetable-generation';
 
 
 // --- Time Slot Logic & Components ---

@@ -1,9 +1,11 @@
 'use server';
 
-import { generateExamTimetable, GenerateExamTimetableInput, GenerateExamTimetableOutput } from '@/ai/flows/generate-exam-timetable';
 import { db } from '@/lib/firebase';
 import { collection, addDoc, serverTimestamp, doc, getDoc } from 'firebase/firestore';
 import { z } from 'zod';
+import { GenerateExamTimetableInput, GenerateExamTimetableOutput } from '@/lib/types/timetable-generation';
+import { generateExamTimetable } from '@/ai/flows/generate-exam-timetable';
+
 
 const formSchema = z.object({
   subjectDependencies: z.string().min(10, 'Please provide more details on subject dependencies.'),

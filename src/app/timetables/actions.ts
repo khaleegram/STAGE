@@ -1,37 +1,12 @@
 'use server';
 
 import { db } from '@/lib/firebase';
-import { GenerateExamTimetableOutput } from '@/ai/flows/generate-exam-timetable';
 import { collection, addDoc, serverTimestamp, doc, getDoc } from 'firebase/firestore';
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { Timetable } from '@/lib/types';
+import { SaveTimetableInputSchema, SaveTimetableInput } from '@/lib/types/timetable-generation';
 
-const RecommendationSchema = z.object({
-    add_days: z.number().optional(),
-    add_cbt_venues: z.number().optional(),
-    add_written_venues: z.number().optional(),
-    add_invigilators: z.number().optional(),
-    other_suggestions: z.array(z.string()).optional(),
-}).optional();
-
-const ConflictSchema = z.object({
-    program: z.string(),
-    course_code: z.string(),
-    date: z.string(),
-    reason: z.string(),
-});
-
-const SaveTimetableInputSchema = z.object({
-  name: z.string().min(1, 'Timetable name is required.'),
-  scheduled_exams: z.array(z.any()),
-  unscheduled_exams: z.array(z.any()),
-  conflicts: z.array(ConflictSchema).optional(),
-  summary_report: z.string().optional(),
-  recommendations: RecommendationSchema,
-});
-
-type SaveTimetableInput = z.infer<typeof SaveTimetableInputSchema>;
 
 export async function saveTimetable(input: SaveTimetableInput): Promise<{ success: boolean; message: string }> {
   const validatedFields = SaveTimetableInputSchema.safeParse(input);

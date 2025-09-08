@@ -20,12 +20,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { handleGenerateTimetable } from '@/app/actions';
 import { useToast } from '@/hooks/use-toast';
 import { Sparkles } from 'lucide-react';
-import type { GenerateExamTimetableOutput } from '@/ai/flows/generate-exam-timetable';
 import { AcademicSession, Semester, Venue, Course, Level } from '@/lib/types';
 import { collection, getDocs, query, orderBy, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '../ui/skeleton';
+import { GenerateExamTimetableOutput } from '@/lib/types/timetable-generation';
+
 
 const formSchema = z.object({
   sessionId: z.string().min(1, 'Please select a session.'),

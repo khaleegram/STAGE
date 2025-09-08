@@ -1,12 +1,5 @@
 
 
-export interface User {
-  id: string;
-  name?: string | null;
-  email?: string | null;
-  image?: string | null;
-}
-
 export interface TimetableEntry {
   id: string;
   date: string;
@@ -27,7 +20,7 @@ export interface Timetable {
   };
   scheduled_exams: any[];
   unscheduled_exams: any[];
-  conflicts?: { program: string; date: string; reason: string }[];
+  conflicts?: { program: string; date: string; reason: string, course_code: string }[];
   recommendations?: {
     add_days?: number;
     add_cbt_venues?: number;

@@ -21,8 +21,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AlertTriangle, Download, Printer, FileWarning, CalendarCheck2, ListX, Save, Lightbulb, UserPlus, Building, CalendarPlus } from 'lucide-react';
-import type { GenerateExamTimetableOutput } from '@/ai/flows/generate-exam-timetable';
 import { Badge } from '../ui/badge';
+import { GenerateExamTimetableOutput } from '@/lib/types/timetable-generation';
 
 
 type TimetableDisplayProps = {

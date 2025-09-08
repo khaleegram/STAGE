@@ -5,19 +5,7 @@ import { db } from '@/lib/firebase';
 import { Course, Staff, Venue } from '@/lib/types';
 import { collection, getDocs, query, orderBy, doc, getDoc, setDoc, serverTimestamp, addDoc, limit, where } from 'firebase/firestore';
 import type { DateRange } from 'react-day-picker';
-
-export interface GenerationData {
-    id: string; // The snapshot ID
-    courses: (Course & { offeringPrograms: string[] })[];
-    staff: Staff[];
-    venues: Venue[];
-    dateRange?: DateRange;
-    additionalConstraints?: string;
-    compiledAt?: {
-        seconds: number;
-        nanoseconds: number;
-    };
-}
+import { GenerationData } from '@/lib/types/timetable-generation';
 
 // Helper to get program and level details from a levelId
 async function getProgramAndLevelDetails(levelId: string): Promise<{ programName: string, levelNumber: number, programId: string }> {

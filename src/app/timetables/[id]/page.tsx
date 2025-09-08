@@ -5,7 +5,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import { TimetableDisplay } from '@/components/timetable/timetable-display';
 import { getTimetableById } from '../actions';
-import { GenerateExamTimetableOutput } from '@/ai/flows/generate-exam-timetable';
+import { GenerateExamTimetableOutput } from '@/lib/types/timetable-generation';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
