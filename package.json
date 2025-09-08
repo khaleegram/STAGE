@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "concurrently \"npm:dev:next\" \"npm:dev:python\"",
     "dev:next": "next dev --turbopack -p 9002",
-    "dev:python": "uvicorn src.python.scheduler.app:app --host 127.0.0.1 --port 8000 --reload",
+    "dev:python": "python -m uvicorn src.python.scheduler.app:app --host 127.0.0.1 --port 8000 --reload",
     "genkit:dev": "genkit start -- tsx src/ai/dev.ts",
     "genkit:watch": "genkit start -- tsx --watch src/ai/dev.ts",
     "build": "next build",
