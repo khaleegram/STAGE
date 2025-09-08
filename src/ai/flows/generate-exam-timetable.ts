@@ -72,7 +72,7 @@ const generateExamTimetableFlow = ai.defineFlow(
          if (error instanceof Error) {
             // Check for connection errors specifically
             if (error.message.includes('fetch failed')) {
-                 throw new Error('Could not connect to the Python scheduling service. Please ensure it is running.');
+                 throw new Error('Could not connect to the Python scheduling service. Please ensure it is running on your local machine.');
             }
             throw new Error(`The scheduling flow failed unexpectedly: ${error.message}. Please check the server logs for details.`);
         }
