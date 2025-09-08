@@ -26,7 +26,7 @@ const generateExamTimetableFlow = ai.defineFlow(
   async (input) => {
     try {
         // The URL for the Python scheduling service
-        const schedulerServiceUrl = 'http://127.0.0.1:5001/schedule';
+        const schedulerServiceUrl = 'http://127.0.0.1:8000/schedule';
 
         const response = await fetch(schedulerServiceUrl, {
             method: 'POST',
@@ -39,38 +39,26 @@ const generateExamTimetableFlow = ai.defineFlow(
         if (!response.ok) {
             const errorBody = await response.json();
             console.error("[CRITICAL] Python scheduler service returned an error:", errorBody);
-            throw new Error(`The Python scheduling service failed with status ${response.status}: ${errorBody.error || 'Unknown error'}`);
+            throw new Error(`The Python scheduling service failed with status ${response.status}: ${errorBody.detail || 'Unknown error'}`);
         }
 
         const result: GenerateExamTimetableOutput = await response.json();
         
+        // The Python service is expected to return the data in the correct format.
+        // We can still do some light sanitization or validation here if needed.
         const sanitizedScheduled = result.scheduled_exams?.filter(exam => 
-          exam.course_code && exam.date && exam.time && exam.venue_codes && exam.invigilators
+          exam.course_code && exam.date && exam.time
         ) || [];
         
-        const uniqueUnscheduledMap = new Map<string, string>();
-        result.unscheduled_exams?.forEach(exam => {
-            if (exam.course_code && exam.reason && !uniqueUnscheduledMap.has(exam.course_code)) {
-                uniqueUnscheduledMap.set(exam.course_code, exam.reason);
-            }
-        });
-        const sanitizedUnscheduled = Array.from(uniqueUnscheduledMap, ([course_code, reason]) => ({ course_code, reason }));
+        const sanitizedUnscheduled = result.unscheduled_exams || [];
 
-        const uniqueConflictsMap = new Map<string, ConflictSchema>();
-        result.conflicts?.forEach(conflict => {
-            const key = `${conflict.program}-${conflict.date}-${conflict.course_code}`;
-            if(!uniqueConflictsMap.has(key)) {
-                uniqueConflictsMap.set(key, conflict);
-            }
-        });
-        const sanitizedConflicts = Array.from(uniqueConflictsMap.values());
-
+        const sanitizedConflicts = result.conflicts || [];
 
         const totalCourses = input.courses.length;
         const scheduledCount = sanitizedScheduled.length;
         const unscheduledCount = sanitizedUnscheduled.length;
 
-        const summary_report = `Total courses provided: ${totalCourses}. Successfully scheduled: ${scheduledCount}. Unscheduled: ${unscheduledCount}. ${unscheduledCount > 0 ? `Top reason for unscheduling: ${sanitizedUnscheduled[0]?.reason || 'multiple reasons'}.` : 'All courses were successfully scheduled.'} ${sanitizedConflicts.length ? `Conflicts were reported for ${sanitizedConflicts.length} program(s).`: ''}`.trim();
+        const summary_report = result.summary_report || `Total courses provided: ${totalCourses}. Successfully scheduled: ${scheduledCount}. Unscheduled: ${unscheduledCount}.`;
 
         return {
           scheduled_exams: sanitizedScheduled,
@@ -82,6 +70,10 @@ const generateExamTimetableFlow = ai.defineFlow(
     } catch (error) {
         console.error("[CRITICAL] Timetable generation flow failed:", error);
          if (error instanceof Error) {
+            // Check for connection errors specifically
+            if (error.message.includes('fetch failed')) {
+                 throw new Error('Could not connect to the Python scheduling service. Please ensure it is running.');
+            }
             throw new Error(`The scheduling flow failed unexpectedly: ${error.message}. Please check the server logs for details.`);
         }
         throw new Error("An unknown error occurred during the timetable generation flow.");

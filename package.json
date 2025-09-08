@@ -1,17 +1,19 @@
+
 {
   "name": "nextn",
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --turbopack -p 9002",
+    "dev": "concurrently \"npm:dev:next\" \"npm:dev:python\"",
+    "dev:next": "next dev --turbopack -p 9002",
+    "dev:python": "fastapi dev src/python/scheduler/app.py",
     "genkit:dev": "genkit start -- tsx src/ai/dev.ts",
     "genkit:watch": "genkit start -- tsx --watch src/ai/dev.ts",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "seed:data": "tsx src/lib/firebase/seed-academic-data.ts",
-    "test": "echo 'Test suite has been moved to the Python service.'"
+    "seed:data": "tsx src/lib/firebase/seed-academic-data.ts"
   },
   "dependencies": {
     "@genkit-ai/googleai": "^1.13.0",
@@ -66,6 +68,7 @@
     "@types/pdf-parse": "^1.1.4",
     "@types/react": "^18",
     "@types/react-dom": "^18",
+    "concurrently": "^8.2.2",
     "dotenv": "^17.2.0",
     "genkit-cli": "^1.13.0",
     "postcss": "^8",
